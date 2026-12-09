@@ -26,10 +26,10 @@
       "documento": "plans/sonido-notificaciones-revision.md"
     },
     "proxy": {
-      "estado": "pendiente",
-      "pasos_documentados": 0,
-      "archivos_a_modificar": 0,
-      "gaps_cubiertos": "0/10",
+      "estado": "completada",
+      "pasos_documentados": 13,
+      "archivos_a_modificar": 13,
+      "gaps_cubiertos": "10/10",
       "documento": "plans/sonido-notificaciones-proxy.md"
     },
     "implementacion": {
