@@ -31,10 +31,10 @@
       "documento": "plans/hito7-configuracion-revision.md"
     },
     "proxy": {
-      "estado": "pendiente",
-      "pasos_documentados": 0,
-      "archivos_a_modificar": 0,
-      "gaps_cubiertos": "0/0",
+      "estado": "completada",
+      "pasos_documentados": 37,
+      "archivos_a_modificar": 41,
+      "gaps_cubiertos": "11/11",
       "documento": "plans/hito7-configuracion-proxy.md"
     },
     "implementacion": {
