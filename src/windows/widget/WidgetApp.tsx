@@ -93,11 +93,10 @@ export function WidgetApp() {
         <button type="button" className="button" onClick={() => setDialogOpen(true)}>
           Abrir modal de prueba
         </button>
-        {lastAction && (
-          <p className="panel__hint" aria-live="polite">
-            Última acción: {lastAction}
-          </p>
-        )}
+        {/* Siempre montado: los lectores de pantalla solo anuncian cambios en regiones vivas ya presentes. */}
+        <p className="panel__hint" aria-live="polite">
+          {lastAction && `Última acción: ${lastAction}`}
+        </p>
       </section>
 
       <ConfirmDialog

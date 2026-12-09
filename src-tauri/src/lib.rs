@@ -14,7 +14,11 @@ pub fn run() {
         .manage(LayerState::default())
         .setup(|app| {
             let widget = window::widget_window(app.handle())?;
-            window::position_top_right(&widget)?;
+            // Si no se puede ubicar, se muestra igual donde la deje el sistema en vez de
+            // cerrar la app sin ventana.
+            if let Err(err) = window::position_top_right(&widget) {
+                eprintln!("[pr-widget] no se pudo ubicar la ventana: {err}");
+            }
             widget.show()?;
             // Se aplica después de mostrarla: en Windows, una ventana recién mostrada
             // puede quedar arriba aunque tenga `alwaysOnBottom` (tauri#9597).
@@ -30,8 +34,11 @@ pub fn run() {
                 WindowEvent::Focused(false) => {
                     window::apply_layer(window, window.state::<LayerState>().get())
                 }
-                // Cambio de resolución, de escala o de monitor: se recalcula la esquina.
-                WindowEvent::ScaleFactorChanged { .. } => window::position_top_right(window),
+                // Cambio de resolución, de escala o de monitor: se recalcula la esquina con
+                // el tamaño nuevo que trae el evento (`outer_size()` puede estar desactualizado).
+                WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
+                    window::position_top_right_with_size(window, *new_inner_size)
+                }
                 _ => Ok(()),
             };
             if let Err(err) = result {

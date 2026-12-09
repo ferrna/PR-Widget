@@ -76,16 +76,19 @@
       "compilacion_verificada": true
     },
     "bug_hunt": {
-      "estado": "pendiente",
-      "archivos_revisados": 0,
-      "bugs_encontrados": 0,
-      "bugs_por_severidad": { "critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0 }
+      "estado": "completada",
+      "documento": "plans/estructura-arquitectura-bughunt.md",
+      "archivos_revisados": 43,
+      "bugs_encontrados": 9,
+      "bugs_por_severidad": { "critical": 0, "high": 0, "medium": 2, "low": 4, "info": 3 }
     },
     "fix": {
-      "estado": "pendiente",
-      "bugs_corregidos": 0,
-      "bugs_documentados_sin_corregir": 0,
-      "commits_de_fix": 0
+      "estado": "completada",
+      "bugs_corregidos": 3,
+      "corregidos": ["B1", "B3", "B4"],
+      "bugs_documentados_sin_corregir": 6,
+      "sin_corregir_motivo": "B2 (medium) planificado para el Hito 5; B5-B6 low inocuos; B7-B9 informativos",
+      "commits_de_fix": 1
     }
   }
 }

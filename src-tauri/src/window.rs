@@ -68,6 +68,17 @@ fn saturate_i32(value: i64) -> i32 {
 /// Mueve la ventana a la esquina superior derecha del monitor principal (o del monitor
 /// actual si el sistema no informa uno principal). Sin información de monitores, no la mueve.
 pub fn position_top_right<R: Runtime>(window: &Window<R>) -> AppResult<()> {
+    let window_size = window.outer_size()?;
+    position_top_right_with_size(window, window_size)
+}
+
+/// Igual que [`position_top_right`], pero con el tamaño de la ventana ya conocido: en
+/// `ScaleFactorChanged`, `outer_size()` todavía puede devolver el tamaño anterior.
+/// Válido porque la ventana no tiene decoraciones (tamaño exterior = interior).
+pub fn position_top_right_with_size<R: Runtime>(
+    window: &Window<R>,
+    window_size: PhysicalSize<u32>,
+) -> AppResult<()> {
     let monitor = match window.primary_monitor()? {
         Some(monitor) => monitor,
         None => match window.current_monitor()? {
@@ -77,12 +88,7 @@ pub fn position_top_right<R: Runtime>(window: &Window<R>) -> AppResult<()> {
     };
     let work_area = monitor.work_area();
     let margin = (MARGIN_LOGICAL * monitor.scale_factor()).round() as u32;
-    let position = top_right_position(
-        work_area.position,
-        work_area.size,
-        window.outer_size()?,
-        margin,
-    );
+    let position = top_right_position(work_area.position, work_area.size, window_size, margin);
     window.set_position(position)?;
     Ok(())
 }
