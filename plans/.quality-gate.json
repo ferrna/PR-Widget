@@ -26,10 +26,10 @@
       "documento": "plans/notificaciones-revision.md"
     },
     "proxy": {
-      "estado": "pendiente",
-      "pasos_documentados": 0,
-      "archivos_a_modificar": 0,
-      "gaps_cubiertos": "0/13",
+      "estado": "completada",
+      "pasos_documentados": 18,
+      "archivos_a_modificar": 19,
+      "gaps_cubiertos": "13/13",
       "documento": "plans/notificaciones-proxy.md"
     },
     "implementacion": {
