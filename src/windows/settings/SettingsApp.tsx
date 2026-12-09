@@ -26,15 +26,20 @@ export function SettingsApp() {
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Cambia con cada token guardado o borrado: la sección de repos se vuelve a montar y
+  // no muestra workspaces de la cuenta anterior.
+  const [accountRevision, setAccountRevision] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    let receivedEvent = false;
     let unlisten: (() => void) | undefined;
 
     async function load() {
       try {
         const stop = await onSettingsUpdated((next) => {
           if (!cancelled) {
+            receivedEvent = true;
             setSettings(next);
             void getAccount().then((info) => !cancelled && setAccount(info));
           }
@@ -47,7 +52,10 @@ export function SettingsApp() {
         const [info, view] = await Promise.all([getAccount(), getSettings()]);
         if (!cancelled) {
           setAccount(info);
-          setSettings(view);
+          // Un evento que llegó antes trae una configuración más nueva.
+          if (!receivedEvent) {
+            setSettings(view);
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -71,9 +79,15 @@ export function SettingsApp() {
           {error}
         </p>
       )}
-      <CredentialsSection account={account} onAccountChange={setAccount} />
+      <CredentialsSection
+        account={account}
+        onAccountChange={(next) => {
+          setAccount(next);
+          setAccountRevision((revision) => revision + 1);
+        }}
+      />
       {account?.configured && settings && (
-        <ReposSection settings={settings} onSettingsChange={setSettings} />
+        <ReposSection key={accountRevision} settings={settings} onSettingsChange={setSettings} />
       )}
       {settings && <IntervalSection settings={settings} onSettingsChange={setSettings} />}
     </main>
@@ -209,6 +223,9 @@ function ReposSection({ settings, onSettingsChange }: SettingsSectionProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<RepoOption[] | null>(null);
   const [pending, setPending] = useState(false);
+  // Mientras se guarda la lista no se puede cambiar otra vez: el cambio siguiente se
+  // calcularía sobre la lista vieja y pisaría al anterior.
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -246,10 +263,13 @@ function ReposSection({ settings, onSettingsChange }: SettingsSectionProps) {
 
   async function save(watchedRepos: WatchedRepo[]) {
     setError(null);
+    setSaving(true);
     try {
       onSettingsChange(await updateSettings({ watchedRepos }));
     } catch (err) {
       setError(errorMessage(err, 'No se pudo guardar la lista de repositorios.'));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -273,6 +293,7 @@ function ReposSection({ settings, onSettingsChange }: SettingsSectionProps) {
               <button
                 type="button"
                 className="button"
+                disabled={saving}
                 onClick={() =>
                   void save(settings.watchedRepos.filter((watched) => watched.uuid !== repo.uuid))
                 }
@@ -321,6 +342,7 @@ function ReposSection({ settings, onSettingsChange }: SettingsSectionProps) {
                 <input
                   type="checkbox"
                   checked={watchedUuids.has(repo.uuid)}
+                  disabled={saving}
                   onChange={(event) => toggle(repo, event.target.checked)}
                 />
                 {repo.fullName}

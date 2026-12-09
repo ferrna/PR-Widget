@@ -1,5 +1,5 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { settingsView } from '../../test/fixtures';
@@ -105,5 +105,38 @@ describe('SettingsApp (provisoria)', () => {
       },
     ]);
     expect(await screen.findByRole('checkbox', { name: 'acme/web' })).toBeChecked();
+  });
+
+  it('no deja cambiar la lista de repos mientras se guarda', async () => {
+    const user = userEvent.setup();
+    let resolveUpdate: (value: unknown) => void = () => {};
+    mockIPC(
+      (cmd) => {
+        if (cmd === 'get_account') return CONFIGURED;
+        if (cmd === 'get_settings') return settingsView();
+        if (cmd === 'list_workspaces') return [{ uuid: '{w}', slug: 'acme' }];
+        if (cmd === 'search_repositories') {
+          return { values: [REPO], page: 1, hasNext: false, size: 1 };
+        }
+        if (cmd === 'update_settings') {
+          return new Promise((resolve) => {
+            resolveUpdate = resolve;
+          });
+        }
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+    render(<SettingsApp />);
+    await screen.findByRole('option', { name: 'acme' });
+    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+
+    await user.click(await screen.findByRole('checkbox', { name: 'acme/web' }));
+
+    expect(screen.getByRole('checkbox', { name: 'acme/web' })).toBeDisabled();
+    resolveUpdate(settingsView({ watchedRepos: [{ ...REPO }] }));
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: 'acme/web' })).toBeEnabled();
+    });
   });
 });

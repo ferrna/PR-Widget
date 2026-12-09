@@ -365,6 +365,10 @@ pub async fn run<R: Runtime>(app: AppHandle<R>) {
 /// el resultado en fase y mensaje.
 async fn sync_once<R: Runtime>(app: &AppHandle<R>) -> (Outcome, SyncPhase, Option<String>) {
     let poller = app.state::<PollerState>();
+    // El cliente (y su generación) se toma **antes** de leer la cuenta: `save_credentials`
+    // invalida el cliente también después de guardar la cuenta nueva, así que un ciclo
+    // que leyó la cuenta anterior siempre tiene una generación vieja y se descarta.
+    let client = poller.client(&KeyringStore::new());
     let settings = app.state::<SettingsState>().current();
     let Some(account) = settings.account else {
         return (
@@ -374,25 +378,25 @@ async fn sync_once<R: Runtime>(app: &AppHandle<R>) -> (Outcome, SyncPhase, Optio
         );
     };
 
-    poller.update_status(|status| {
-        status.phase = SyncPhase::Syncing;
-        status.message = None;
-    });
-    emit_snapshot(app);
-
-    let result = async {
-        let (client, generation) = poller.client(&KeyringStore::new())?;
-        let store = app.state::<TrackerStore>();
-        run_cycle(
-            &client,
-            &store,
-            &account.uuid,
-            &settings.watched_repos,
-            || poller.is_current(generation),
-        )
-        .await
-    }
-    .await;
+    let result = match client {
+        Ok((client, generation)) => {
+            poller.update_status(|status| {
+                status.phase = SyncPhase::Syncing;
+                status.message = None;
+            });
+            emit_snapshot(app);
+            let store = app.state::<TrackerStore>();
+            run_cycle(
+                &client,
+                &store,
+                &account.uuid,
+                &settings.watched_repos,
+                || poller.is_current(generation),
+            )
+            .await
+        }
+        Err(err) => Err(err),
+    };
 
     match result {
         Ok(Some(report)) => {

@@ -103,7 +103,11 @@ export function SnapshotPanel() {
       <ConfirmDialog
         open={toRemove !== null}
         title="¿Quitar este PR del escritorio?"
-        description="Vuelve a aparecer si piden cambios."
+        description={
+          toRemove?.state === 'OPEN'
+            ? 'Vuelve a aparecer si piden cambios.'
+            : 'El PR ya está cerrado: no vuelve a aparecer.'
+        }
         confirmLabel="Quitar"
         onConfirm={() => {
           const key = toRemove?.key;

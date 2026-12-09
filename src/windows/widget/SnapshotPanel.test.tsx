@@ -72,6 +72,7 @@ describe('SnapshotPanel', () => {
     render(<SnapshotPanel />);
 
     await user.click(await screen.findByRole('button', { name: 'Quitar Agrega login' }));
+    expect(screen.getByText('Vuelve a aparecer si piden cambios.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(removed).toEqual([]);
 

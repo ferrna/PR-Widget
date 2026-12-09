@@ -180,6 +180,9 @@ pub async fn save_credentials(
         settings.account = Some(account);
         settings.token_expires_on = expires_on;
     })?;
+    // Y otra vez después de guardar la cuenta: un ciclo que tomó el cliente nuevo pero
+    // leyó la cuenta anterior también se descarta (ver `poller::sync_once`).
+    poller.invalidate_client();
 
     emit_settings(&app, &updated);
     poller::emit_snapshot(&app);
