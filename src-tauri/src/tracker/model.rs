@@ -18,7 +18,7 @@ pub const TRACKER_VERSION: u32 = 1;
 /// Máximo de tarjetas cerradas (rechazadas) que se conservan; se descartan las más viejas.
 pub const MAX_CLOSED_CARDS: usize = 50;
 /// Máximo de PRs en el archivo (cota de seguridad al cargarlo).
-pub const MAX_TRACKED_PRS: usize = 1000;
+pub const MAX_TRACKED_PRS: usize = 10_000;
 
 /// Clave estable de un PR: `"{repository.uuid}#{id}"` (no cambia si se renombra el repo).
 pub type PrKey = String;
