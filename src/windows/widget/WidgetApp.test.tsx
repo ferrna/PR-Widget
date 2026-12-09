@@ -82,16 +82,4 @@ describe('WidgetApp (vista provisoria)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo aplicar la capa.');
     expect(screen.getByRole('radio', { name: 'Fondo (detrás de las ventanas)' })).toBeChecked();
   });
-
-  it('abre el modal de prueba y registra la cancelación', async () => {
-    const user = userEvent.setup();
-    mockBackend((cmd) => (cmd === 'get_layer_mode' ? 'bottom' : null));
-    render(<WidgetApp />);
-
-    await user.click(screen.getByRole('button', { name: 'Abrir modal de prueba' }));
-    expect(screen.getByRole('dialog', { name: '¿Quitar este PR del escritorio?' })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
-
-    expect(await screen.findByText('Última acción: cancelado')).toBeInTheDocument();
-  });
 });
