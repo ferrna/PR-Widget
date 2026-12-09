@@ -5,20 +5,22 @@
 //! Los que llaman a la red o crean ventanas son `async`: Tauri los corre fuera del hilo
 //! principal.
 
-use chrono::{NaiveDate, Utc};
+use chrono::{Local, NaiveDate, Utc};
 use secrecy::{ExposeSecret, SecretBox};
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri::{AppHandle, Manager, Runtime, State};
+use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_opener::OpenerExt;
 use url::Url;
 
 use crate::bitbucket::client::BitbucketClient;
 use crate::credentials::{self, CredentialStore, KeyringStore};
 use crate::dto::{
-    AccountInfo, RepoSearchPage, SettingsPatch, SettingsView, Snapshot, WorkspaceOption,
+    AccountInfo, RepoSearchPage, SavedCredentials, SettingsPatch, SettingsView, Snapshot,
+    WorkspaceOption,
 };
 use crate::error::{AppError, AppResult};
-use crate::poller::{self, PollerState, SETTINGS_EVENT};
-use crate::settings::{Account, Settings, SettingsState};
+use crate::poller::{self, PollerState, emit_settings, settings_view};
+use crate::settings::{Account, SettingsState};
 use crate::tracker::model::TrackerState;
 use crate::tracker::store::TrackerStore;
 use crate::window::{self, LayerMode, PositionSaver};
@@ -147,10 +149,10 @@ pub async fn open_settings(app: AppHandle) -> AppResult<()> {
     window::open_settings_window(&app)
 }
 
-/// Configuración no secreta.
+/// Configuración no secreta, con la cuota estimada.
 #[tauri::command]
-pub fn get_settings(settings: State<'_, SettingsState>) -> SettingsView {
-    SettingsView::from(&settings.current())
+pub fn get_settings(app: AppHandle, settings: State<'_, SettingsState>) -> SettingsView {
+    settings_view(&app, &settings.current())
 }
 
 /// Cambia el intervalo o los repositorios seguidos. Se valida todo antes de guardar y
@@ -165,26 +167,46 @@ pub fn update_settings(
     let updated = settings.update(|settings| patch.apply(settings))?;
     emit_settings(&app, &updated);
     poller.wake();
-    Ok(SettingsView::from(&updated))
+    Ok(settings_view(&app, &updated))
 }
 
 /// Cuenta configurada (nunca el token).
 #[tauri::command]
 pub fn get_account(settings: State<'_, SettingsState>) -> AccountInfo {
-    AccountInfo::from(&settings.current())
+    AccountInfo::new(&settings.current(), today())
+}
+
+/// Cambia el vencimiento del token guardado sin volver a pedirlo (la API no lo informa:
+/// lo indica el usuario). `None` lo borra.
+#[tauri::command]
+pub fn set_token_expiry(
+    app: AppHandle,
+    settings: State<'_, SettingsState>,
+    expires_on: Option<NaiveDate>,
+) -> AppResult<AccountInfo> {
+    if settings.current().account.is_none() {
+        return Err(AppError::NotConfigured);
+    }
+    let updated = settings.update(|settings| settings.token_expires_on = expires_on)?;
+    emit_settings(&app, &updated);
+    // El widget muestra el aviso de vencimiento.
+    poller::emit_snapshot(&app);
+    Ok(AccountInfo::new(&updated, today()))
 }
 
 /// Guarda el token: lo valida contra Bitbucket (usuario y scopes) **antes** de guardarlo
 /// en el llavero. Si es de otra cuenta, vacía las tarjetas de la anterior. El token llega
-/// como secreto: se borra de memoria al liberarse y no se devuelve nunca.
+/// como secreto: se borra de memoria al liberarse y no se devuelve nunca. Devuelve
+/// también los scopes de escritura que tenga de más (para avisar, no se guardan).
 #[tauri::command]
 pub async fn save_credentials(
     app: AppHandle,
     token: SecretBox<String>,
     expires_on: Option<NaiveDate>,
-) -> AppResult<AccountInfo> {
+) -> AppResult<SavedCredentials> {
     let token = credentials::parse_token(token.expose_secret())?;
-    let user = BitbucketClient::new(&token)?.verify_token().await?;
+    let verified = BitbucketClient::new(&token)?.verify_token().await?;
+    let user = verified.user;
 
     let settings = app.state::<SettingsState>();
     let previous = settings.current();
@@ -220,7 +242,10 @@ pub async fn save_credentials(
     emit_settings(&app, &updated);
     poller::emit_snapshot(&app);
     poller.wake();
-    Ok(AccountInfo::from(&updated))
+    Ok(SavedCredentials {
+        account: AccountInfo::new(&updated, today()),
+        write_scopes: verified.write_scopes,
+    })
 }
 
 /// Borra el token del llavero, la cuenta y las tarjetas.
@@ -241,11 +266,16 @@ pub fn clear_credentials(app: AppHandle) -> AppResult<()> {
     Ok(())
 }
 
-/// Workspaces del usuario, para el selector de repositorios.
+/// Workspaces del usuario, para el selector de repositorios. De paso registra cuántos
+/// son, para la cuota estimada.
 #[tauri::command]
 pub async fn list_workspaces(app: AppHandle) -> AppResult<Vec<WorkspaceOption>> {
-    let (client, _) = app.state::<PollerState>().client(&KeyringStore::new())?;
+    let poller = app.state::<PollerState>();
+    let (client, _) = poller.client(&KeyringStore::new())?;
     let workspaces = client.workspaces().await?;
+    if poller.record_workspaces(workspaces.len()) {
+        emit_settings(&app, &app.state::<SettingsState>().current());
+    }
     Ok(workspaces.into_iter().map(WorkspaceOption::from).collect())
 }
 
@@ -262,17 +292,41 @@ pub async fn search_repositories(
     Ok(RepoSearchPage::from_api(result, &workspace))
 }
 
+/// Si la app se inicia con el sistema. Lo informa el sistema (registro de Windows,
+/// LaunchAgent de macOS), no la configuración: el usuario puede cambiarlo desde afuera
+/// (Administrador de tareas).
+#[tauri::command]
+pub fn get_autostart(app: AppHandle) -> AppResult<bool> {
+    app.autolaunch().is_enabled().map_err(autostart_error)
+}
+
+/// Activa o desactiva el inicio con el sistema y devuelve el estado resultante.
+#[tauri::command]
+pub fn set_autostart(app: AppHandle, enabled: bool) -> AppResult<bool> {
+    let manager = app.autolaunch();
+    let changed = if enabled {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    changed.map_err(autostart_error)?;
+    manager.is_enabled().map_err(autostart_error)
+}
+
+fn autostart_error(err: tauri_plugin_autostart::Error) -> AppError {
+    AppError::Autostart(err.to_string())
+}
+
+/// Fecha local de hoy (para los días hasta el vencimiento del token).
+fn today() -> NaiveDate {
+    Local::now().date_naive()
+}
+
 fn clear_tracker<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
     app.state::<TrackerStore>().update(|state| {
         *state = TrackerState::default();
         Ok(())
     })
-}
-
-fn emit_settings<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
-    if let Err(err) = app.emit(SETTINGS_EVENT, SettingsView::from(settings)) {
-        eprintln!("[pr-widget] no se pudo emitir la configuración: {err}");
-    }
 }
 
 #[cfg(test)]

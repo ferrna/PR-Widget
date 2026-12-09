@@ -1,3 +1,4 @@
+import type { AccountInfo } from '../ipc/bindings/AccountInfo';
 import type { PrCard } from '../ipc/bindings/PrCard';
 import type { SettingsView } from '../ipc/bindings/SettingsView';
 import type { Snapshot } from '../ipc/bindings/Snapshot';
@@ -52,6 +53,34 @@ export function settingsView(overrides: Partial<SettingsView> = {}): SettingsVie
       closed: true,
       sound: true,
     },
+    quota: {
+      requestsPerHour: 30,
+      workspaces: 1,
+      workspacesKnown: true,
+      repos: 0,
+      level: 'ok',
+      warnAbove: 600,
+      hourlyLimit: 1000,
+    },
     ...overrides,
   };
 }
+
+/** Cuenta configurada (o no, con `configured: false`). */
+export function account(overrides: Partial<AccountInfo> = {}): AccountInfo {
+  return {
+    configured: true,
+    displayName: 'Ana Pérez',
+    tokenExpiresOn: null,
+    tokenExpiresInDays: null,
+    ...overrides,
+  };
+}
+
+/** Sin token configurado. */
+export const NO_ACCOUNT: AccountInfo = {
+  configured: false,
+  displayName: null,
+  tokenExpiresOn: null,
+  tokenExpiresInDays: null,
+};

@@ -17,6 +17,7 @@ import {
   setCollapsed,
   setCompact,
 } from '../../ipc/commands';
+import { expiryNotice } from '../tokenExpiry';
 import { LayerControl } from './LayerControl';
 import { PrCardView } from './PrCardView';
 import { SummaryCounts } from './SummaryCounts';
@@ -93,6 +94,8 @@ export function WidgetApp() {
 
   const shownError = actionError ?? error;
   const total = snapshot ? snapshot.summary.total : null;
+  // Aviso de vencimiento del token: desde 14 días antes (también en modo compacto).
+  const expiry = snapshot ? expiryNotice(snapshot.tokenExpiresInDays, null) : null;
   return (
     <main className={compact ? 'widget widget--compact' : 'widget'}>
       <div ref={contentRef} className="widget__content">
@@ -153,6 +156,19 @@ export function WidgetApp() {
             {compact ? <ExpandIcon /> : <CompactIcon />}
           </button>
         </header>
+
+        {expiry && expiry.tone !== 'ok' && (
+          <div className={`panel banner banner--${expiry.tone}`} role="status">
+            <span>{expiry.text}</span>
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => void run(openSettings, 'No se pudo abrir la configuración.')}
+            >
+              Renovarlo
+            </button>
+          </div>
+        )}
 
         {shownError && (
           <p role="alert" className="panel panel__error">

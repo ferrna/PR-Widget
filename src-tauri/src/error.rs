@@ -50,7 +50,7 @@ pub enum AppError {
     #[error("sin acceso en Bitbucket: {0}")]
     Forbidden(String),
     /// 404: el recurso no existe o no es visible para el token.
-    #[error("no existe en Bitbucket o no tenés acceso: {0}")]
+    #[error("no existe en Bitbucket o no hay acceso: {0}")]
     NotFound(String),
     /// 429: se agotó la cuota de la API.
     #[error("se alcanzó el límite de la API de Bitbucket")]
@@ -79,6 +79,9 @@ pub enum AppError {
     /// Al token le faltan scopes obligatorios.
     #[error("al token le faltan permisos: {}", .0.join(", "))]
     MissingScopes(Vec<String>),
+    /// No se pudo leer o cambiar el inicio con el sistema.
+    #[error("no se pudo cambiar el inicio con el sistema: {0}")]
+    Autostart(String),
 }
 
 impl AppError {
@@ -106,6 +109,7 @@ impl AppError {
             Self::Timeout => "timeout",
             Self::InvalidResponse(_) => "invalid_response",
             Self::MissingScopes(_) => "missing_scopes",
+            Self::Autostart(_) => "autostart",
         }
     }
 }

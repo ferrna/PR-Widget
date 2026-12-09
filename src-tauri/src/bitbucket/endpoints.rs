@@ -58,9 +58,10 @@ const PR_FIELDS: [&str; 22] = [
 ];
 
 impl BitbucketClient {
-    /// Usuario dueño del token. Falla con `missing_scopes` si al token le falta alguno
-    /// de [`REQUIRED_SCOPES`] (cabecera `x-oauth-scopes`).
-    pub async fn verify_token(&self) -> AppResult<User> {
+    /// Usuario dueño del token y los scopes que tiene de más que no son de lectura. Falla
+    /// con `missing_scopes` si al token le falta alguno de [`REQUIRED_SCOPES`] (cabecera
+    /// `x-oauth-scopes`).
+    pub async fn verify_token(&self) -> AppResult<VerifiedToken> {
         let mut url = self.url(&["user"]);
         url.query_pairs_mut()
             .append_pair("fields", "uuid,display_name");
@@ -74,7 +75,10 @@ impl BitbucketClient {
         if !missing.is_empty() {
             return Err(AppError::MissingScopes(missing));
         }
-        parse_json(&fetched.body)
+        Ok(VerifiedToken {
+            user: parse_json(&fetched.body)?,
+            write_scopes: write_scopes(granted),
+        })
     }
 
     /// Workspaces del usuario (`GET /user/workspaces`).
@@ -247,6 +251,29 @@ pub(crate) fn bbql_string(value: &str) -> String {
     literal
 }
 
+/// Resultado de verificar un token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedToken {
+    /// Dueño del token.
+    pub user: User,
+    /// Scopes que no son de lectura (`write:`, `admin:`, `delete:`…): la app no los usa.
+    pub write_scopes: Vec<String>,
+}
+
+/// Scopes de la cabecera `x-oauth-scopes` que no son de lectura, sin repetir y en el
+/// orden en que llegan.
+pub(crate) fn write_scopes(granted: Option<&str>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    granted
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|scope| !scope.is_empty() && !scope.starts_with("read:"))
+        .filter(|scope| seen.insert(*scope))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Scopes obligatorios que no aparecen en la cabecera `x-oauth-scopes`
 /// (`"a, b, c"`). Sin cabecera, faltan todos.
 pub(crate) fn missing_scopes(granted: Option<&str>) -> Vec<String> {
@@ -319,6 +346,18 @@ mod tests {
     }
 
     #[test]
+    fn write_scopes_ignora_los_de_lectura_y_los_repetidos() {
+        assert!(write_scopes(None).is_empty());
+        assert!(write_scopes(Some(ALL_SCOPES)).is_empty());
+        assert_eq!(
+            write_scopes(Some(
+                "read:user:bitbucket, admin:project:bitbucket,write:repository:bitbucket, admin:project:bitbucket"
+            )),
+            vec!["admin:project:bitbucket", "write:repository:bitbucket"]
+        );
+    }
+
+    #[test]
     fn missing_scopes_compara_con_los_obligatorios() {
         assert!(missing_scopes(Some(ALL_SCOPES)).is_empty());
         assert!(
@@ -353,10 +392,31 @@ mod tests {
             .mount(&server)
             .await;
 
-        let user = client(&server).verify_token().await.unwrap();
+        let verified = client(&server).verify_token().await.unwrap();
 
-        assert_eq!(user.uuid, ME);
-        assert_eq!(user.display_name, "Ana Pérez");
+        assert_eq!(verified.user.uuid, ME);
+        assert_eq!(verified.user.display_name, "Ana Pérez");
+        assert!(verified.write_scopes.is_empty());
+    }
+
+    #[tokio::test]
+    async fn verify_token_informa_los_scopes_de_escritura() {
+        let server = MockServer::start().await;
+        Mock::given(path("/2.0/user"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header(
+                        "x-oauth-scopes",
+                        format!("{ALL_SCOPES}, write:repository:bitbucket"),
+                    )
+                    .set_body_json(serde_json::json!({"uuid": ME, "display_name": "Ana"})),
+            )
+            .mount(&server)
+            .await;
+
+        let verified = client(&server).verify_token().await.unwrap();
+
+        assert_eq!(verified.write_scopes, vec!["write:repository:bitbucket"]);
     }
 
     #[tokio::test]

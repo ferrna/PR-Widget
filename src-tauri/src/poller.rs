@@ -25,10 +25,10 @@ use tokio::sync::Notify;
 use crate::bitbucket::client::BitbucketClient;
 use crate::bitbucket::models::PullRequestState;
 use crate::credentials::{CredentialStore, KeyringStore};
-use crate::dto::{Snapshot, SyncPhase, SyncStatus};
+use crate::dto::{SettingsView, Snapshot, SyncPhase, SyncStatus};
 use crate::error::{AppError, AppResult};
 use crate::notify;
-use crate::settings::{SettingsState, WatchedRepo};
+use crate::settings::{Settings, SettingsState, WatchedRepo};
 use crate::tracker::model::{TrackerEvent, pr_key};
 use crate::tracker::reconcile::{
     LookupResult, Observation, needs_build_refresh, pending_lookups, summarize_builds,
@@ -72,6 +72,9 @@ pub struct PollerState {
     /// credenciales con la que corrió: es la referencia de las notificaciones (ver
     /// [`notify::plan`]).
     last_success: Mutex<Option<(u64, HashSet<String>)>>,
+    /// Workspaces de la cuenta, del último ciclo o de `list_workspaces` (para estimar la
+    /// cuota). `None` hasta conocerlos.
+    workspaces: Mutex<Option<u32>>,
 }
 
 impl Default for PollerState {
@@ -81,6 +84,7 @@ impl Default for PollerState {
             status: Mutex::new(SyncStatus::initial()),
             client: Mutex::new(ClientSlot::default()),
             last_success: Mutex::new(None),
+            workspaces: Mutex::new(None),
         }
     }
 }
@@ -123,6 +127,17 @@ impl PollerState {
         let client = Arc::new(BitbucketClient::new(&token)?);
         slot.client = Some(Arc::clone(&client));
         Ok((client, slot.generation))
+    }
+
+    /// Registra cuántos workspaces tiene la cuenta. Devuelve `true` si cambió.
+    pub fn record_workspaces(&self, count: usize) -> bool {
+        let count = u32::try_from(count).unwrap_or(u32::MAX);
+        lock(&self.workspaces).replace(count) != Some(count)
+    }
+
+    /// Workspaces de la cuenta, si ya se conocen.
+    pub fn workspaces(&self) -> Option<u32> {
+        *lock(&self.workspaces)
     }
 
     fn is_current(&self, generation: u64) -> bool {
@@ -234,6 +249,8 @@ fn log_source_error(kind: &str, err: &AppError) {
 pub(crate) struct CycleReport {
     /// Fuentes consultadas (workspaces + repos seguidos).
     pub sources: usize,
+    /// Workspaces de la cuenta.
+    pub workspaces: usize,
     /// Fuentes con error (incluidas las que respondieron 403/404).
     pub failed_sources: usize,
     /// Eventos de dominio producidos (alimentan las notificaciones).
@@ -349,6 +366,7 @@ pub(crate) async fn run_cycle(
     };
     Ok(Some(CycleReport {
         sources: workspaces.len() + watched.len(),
+        workspaces: workspaces.len(),
         failed_sources,
         events,
         covered_repos: watched
@@ -437,6 +455,10 @@ async fn sync_once<R: Runtime>(app: &AppHandle<R>) -> (Outcome, SyncPhase, Optio
 
     match result {
         Ok(Some(report)) => {
+            // Cambió la cantidad de workspaces: cambia la cuota estimada en Configuración.
+            if poller.record_workspaces(report.workspaces) {
+                emit_settings(app, &app.state::<SettingsState>().current());
+            }
             eprintln!(
                 "[pr-widget] sincronización: {} eventos, {} de {} fuentes con error",
                 report.events.len(),
@@ -509,6 +531,21 @@ pub fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
         cards,
         sync,
         token_expires_in_days: token_expires_in_days(expires_on, Local::now().date_naive()),
+    }
+}
+
+/// Configuración que ve la ventana de configuración, con la cuota estimada.
+pub fn settings_view<R: Runtime>(app: &AppHandle<R>, settings: &Settings) -> SettingsView {
+    let workspaces = app
+        .try_state::<PollerState>()
+        .and_then(|poller| poller.workspaces());
+    SettingsView::new(settings, workspaces)
+}
+
+/// Emite la configuración a todas las ventanas.
+pub fn emit_settings<R: Runtime>(app: &AppHandle<R>, settings: &Settings) {
+    if let Err(err) = app.emit(SETTINGS_EVENT, settings_view(app, settings)) {
+        eprintln!("[pr-widget] no se pudo emitir la configuración: {err}");
     }
 }
 
@@ -876,6 +913,17 @@ mod tests {
     }
 
     #[test]
+    fn registra_los_workspaces_y_avisa_si_cambiaron() {
+        let poller = PollerState::default();
+
+        assert_eq!(poller.workspaces(), None);
+        assert!(poller.record_workspaces(2));
+        assert!(!poller.record_workspaces(2));
+        assert!(poller.record_workspaces(3));
+        assert_eq!(poller.workspaces(), Some(3));
+    }
+
+    #[test]
     fn dias_hasta_el_vencimiento() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
 
@@ -926,7 +974,7 @@ mod tests {
             .and_then(|raw| crate::credentials::parse_token(&raw).ok())
             .expect("falta BITBUCKET_API_TOKEN o no es válido");
         let client = BitbucketClient::new(&token).unwrap();
-        let me = client.verify_token().await.unwrap();
+        let me = client.verify_token().await.unwrap().user;
         let (_dir, _path, store) = store();
 
         let report = run_cycle(&client, &store, &me.uuid, &[], || true)

@@ -221,4 +221,27 @@ describe('WidgetApp', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('no se pudo crear la ventana');
   });
+
+  it('avisa que el token vence pronto y abre la configuración', async () => {
+    const user = userEvent.setup();
+    const calls = mockBackend((cmd) =>
+      cmd === 'get_snapshot' ? snapshot({ tokenExpiresInDays: 3 }) : undefined,
+    );
+    render(<WidgetApp />);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('El token vence en 3 días.');
+    await user.click(screen.getByRole('button', { name: 'Renovarlo' }));
+
+    expect(calls.map((call) => call.cmd)).toContain('open_settings');
+  });
+
+  it('lejos del vencimiento no muestra aviso', async () => {
+    mockBackend((cmd) =>
+      cmd === 'get_snapshot' ? snapshot({ tokenExpiresInDays: 30 }) : undefined,
+    );
+    render(<WidgetApp />);
+
+    await screen.findByText('Agrega login');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });

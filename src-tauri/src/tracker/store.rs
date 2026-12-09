@@ -50,7 +50,7 @@ impl TrackerStore {
     ) -> AppResult<R> {
         if self.unreadable {
             return Err(AppError::StateIo(
-                "no se pudo leer el estado guardado al iniciar; reiniciá la app para no sobrescribirlo"
+                "no se pudo leer el estado guardado al iniciar; hay que reiniciar la app para no sobrescribirlo"
                     .to_owned(),
             ));
         }

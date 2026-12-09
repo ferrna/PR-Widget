@@ -17,10 +17,13 @@ fn main() {
             "get_settings",
             "update_settings",
             "get_account",
+            "set_token_expiry",
             "save_credentials",
             "clear_credentials",
             "list_workspaces",
             "search_repositories",
+            "get_autostart",
+            "set_autostart",
         ]),
     ))
     .expect("falló tauri_build");

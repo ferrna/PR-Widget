@@ -2,7 +2,7 @@
 
 Widget de escritorio para **Windows** y **macOS** que mantiene a la vista, en la esquina superior derecha de la pantalla, los pull requests de **Bitbucket Cloud** que creaste o en los que sos revisor, hasta que se mergean.
 
-> **Estado:** en desarrollo, Hitos 5 y 6 de 9 (widget movible con tarjetas y modo compacto, ícono en la bandeja, notificaciones y ventana de configuración provisoria). Pendientes: inicio con el sistema y la ventana de configuración definitiva. macOS está en **beta** hasta validarlo en hardware real (ver `docs/pruebas-manuales.md`).
+> **Estado:** en desarrollo, Hitos 5, 6 y 7 de 9 (widget movible con tarjetas y modo compacto, ícono en la bandeja, notificaciones con sonido, configuración con la cuota estimada y el aviso de vencimiento del token, inicio con el sistema). Pendientes: endurecimiento de seguridad y distribución (instaladores). macOS está en **beta** hasta validarlo en hardware real (ver `docs/pruebas-manuales.md`).
 
 ## Qué hará
 
@@ -49,9 +49,9 @@ Widget de escritorio para **Windows** y **macOS** que mantiene a la vista, en la
 - **Clic:** trae el widget al frente.
 - **Clic derecho:** Mostrar widget · Actualizar ahora · Configuración · Volver a la esquina · **Salir**.
 
-**Configuración** (provisoria): token, repositorios seguidos, intervalo de sincronización y notificaciones del sistema.
+**Configuración:** token (con aviso antes de que venza), repositorios seguidos con la cuota de la API estimada, intervalo de sincronización, inicio con el sistema y notificaciones.
 
-<img src="docs/img/configuracion.png" alt="Ventana de configuración: token de Bitbucket, repositorios seguidos, intervalo de sincronización y notificaciones" width="420">
+<img src="docs/img/configuracion.png" alt="Ventana de configuración: token de Bitbucket, repositorios seguidos con la cuota estimada, general y notificaciones" width="420">
 
 ## Seguridad en pocas palabras
 

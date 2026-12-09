@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { AccountInfo } from './bindings/AccountInfo';
 import type { RepoSearchPage } from './bindings/RepoSearchPage';
+import type { SavedCredentials } from './bindings/SavedCredentials';
 import type { SettingsPatch } from './bindings/SettingsPatch';
 import type { SettingsView } from './bindings/SettingsView';
 import type { Snapshot } from './bindings/Snapshot';
@@ -67,7 +68,7 @@ export function getSettings(): Promise<SettingsView> {
   return invoke<SettingsView>('get_settings');
 }
 
-/** Cambia el intervalo o los repositorios seguidos. */
+/** Cambia el intervalo, los repositorios seguidos o las notificaciones. */
 export function updateSettings(patch: SettingsPatch): Promise<SettingsView> {
   return invoke<SettingsView>('update_settings', { patch });
 }
@@ -79,10 +80,19 @@ export function getAccount(): Promise<AccountInfo> {
 
 /**
  * Valida el token contra Bitbucket y lo guarda en el llavero del sistema.
- * `expiresOn` es una fecha `YYYY-MM-DD` o `null`.
+ * `expiresOn` es una fecha `YYYY-MM-DD` o `null`. Devuelve la cuenta y los scopes de
+ * escritura que tenga de más.
  */
-export function saveCredentials(token: string, expiresOn: string | null): Promise<AccountInfo> {
-  return invoke<AccountInfo>('save_credentials', { token, expiresOn });
+export function saveCredentials(
+  token: string,
+  expiresOn: string | null,
+): Promise<SavedCredentials> {
+  return invoke<SavedCredentials>('save_credentials', { token, expiresOn });
+}
+
+/** Cambia el vencimiento del token guardado (`YYYY-MM-DD`, o `null` para quitarlo). */
+export function setTokenExpiry(expiresOn: string | null): Promise<AccountInfo> {
+  return invoke<AccountInfo>('set_token_expiry', { expiresOn });
 }
 
 /** Borra el token, la cuenta y las tarjetas. */
@@ -102,6 +112,16 @@ export function searchRepositories(
   page: number,
 ): Promise<RepoSearchPage> {
   return invoke<RepoSearchPage>('search_repositories', { workspace, query, page });
+}
+
+/** Si la app se inicia con el sistema (lo informa el sistema). */
+export function getAutostart(): Promise<boolean> {
+  return invoke<boolean>('get_autostart');
+}
+
+/** Activa o desactiva el inicio con el sistema; devuelve el estado resultante. */
+export function setAutostart(enabled: boolean): Promise<boolean> {
+  return invoke<boolean>('set_autostart', { enabled });
 }
 
 /** Convierte cualquier error de `invoke` en un mensaje para el usuario. */

@@ -15,4 +15,8 @@ displayName: string | null,
 /**
  * Vencimiento del token que indicó el usuario.
  */
-tokenExpiresOn: string | null, };
+tokenExpiresOn: string | null, 
+/**
+ * Días hasta el vencimiento (negativo si ya venció), contados desde `today`.
+ */
+tokenExpiresInDays: number | null, };

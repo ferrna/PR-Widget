@@ -10,6 +10,8 @@ use ts_rs::TS;
 
 use crate::bitbucket::models::{Repository, RepositoryPage, Workspace};
 use crate::bitbucket::split_full_name;
+use crate::poller::token_expires_in_days;
+use crate::quota::{self, QuotaEstimate};
 use crate::settings::{
     MAX_WATCHED_REPOS, NotificationPrefs, POLL_INTERVALS_MINUTES, Settings, WatchedRepo,
 };
@@ -90,10 +92,13 @@ pub struct AccountInfo {
     pub display_name: Option<String>,
     /// Vencimiento del token que indicó el usuario.
     pub token_expires_on: Option<NaiveDate>,
+    /// Días hasta el vencimiento (negativo si ya venció), contados desde `today`.
+    pub token_expires_in_days: Option<i32>,
 }
 
-impl From<&Settings> for AccountInfo {
-    fn from(settings: &Settings) -> Self {
+impl AccountInfo {
+    /// Cuenta de `settings`, con los días que faltan para el vencimiento desde `today`.
+    pub fn new(settings: &Settings, today: NaiveDate) -> Self {
         Self {
             configured: settings.account.is_some(),
             display_name: settings
@@ -101,8 +106,20 @@ impl From<&Settings> for AccountInfo {
                 .as_ref()
                 .map(|account| account.display_name.clone()),
             token_expires_on: settings.token_expires_on,
+            token_expires_in_days: token_expires_in_days(settings.token_expires_on, today),
         }
     }
+}
+
+/// Resultado de guardar un token.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SavedCredentials {
+    /// Cuenta del token guardado.
+    pub account: AccountInfo,
+    /// Scopes que no son de lectura: la app no los usa (aviso, no bloquea).
+    pub write_scopes: Vec<String>,
 }
 
 /// Configuración no secreta que ve la ventana de configuración.
@@ -122,10 +139,14 @@ pub struct SettingsView {
     pub max_watched_repos: u32,
     /// Notificaciones del sistema.
     pub notifications: NotificationPrefs,
+    /// Consultas por hora estimadas con estos repos e intervalo.
+    pub quota: QuotaEstimate,
 }
 
-impl From<&Settings> for SettingsView {
-    fn from(settings: &Settings) -> Self {
+impl SettingsView {
+    /// Vista de `settings`. `workspaces`: los de la cuenta, si ya se conocen (para la
+    /// cuota; ver `quota::estimate`).
+    pub fn new(settings: &Settings, workspaces: Option<u32>) -> Self {
         Self {
             layer: settings.layer,
             poll_interval_minutes: settings.poll_interval_minutes,
@@ -133,6 +154,11 @@ impl From<&Settings> for SettingsView {
             watched_repos: settings.watched_repos.clone(),
             max_watched_repos: u32::try_from(MAX_WATCHED_REPOS).unwrap_or(u32::MAX),
             notifications: settings.notifications,
+            quota: quota::estimate(
+                workspaces,
+                settings.watched_repos.len(),
+                settings.poll_interval_minutes,
+            ),
         }
     }
 }
@@ -311,12 +337,51 @@ mod tests {
             ..Settings::default()
         };
 
-        let json = serde_json::to_value(AccountInfo::from(&settings)).unwrap();
+        let today = NaiveDate::from_ymd_opt(2027, 1, 1).unwrap();
+        let json = serde_json::to_value(AccountInfo::new(&settings, today)).unwrap();
 
         assert_eq!(
             json,
-            serde_json::json!({"configured": true, "displayName": "Ana Pérez", "tokenExpiresOn": null})
+            serde_json::json!({
+                "configured": true,
+                "displayName": "Ana Pérez",
+                "tokenExpiresOn": null,
+                "tokenExpiresInDays": null
+            })
         );
+    }
+
+    #[test]
+    fn account_info_cuenta_los_dias_hasta_el_vencimiento() {
+        let today = NaiveDate::from_ymd_opt(2027, 6, 20).unwrap();
+        let settings = Settings {
+            token_expires_on: NaiveDate::from_ymd_opt(2027, 6, 30),
+            ..Settings::default()
+        };
+
+        assert_eq!(
+            AccountInfo::new(&settings, today).token_expires_in_days,
+            Some(10)
+        );
+    }
+
+    #[test]
+    fn la_vista_estima_la_cuota_con_los_repos_y_el_intervalo() {
+        let repo = |n: u32| WatchedRepo {
+            workspace: "acme".into(),
+            slug: format!("repo{n}"),
+            uuid: format!("{{00000000-0000-4000-8000-0000000000{n:02}}}"),
+            full_name: format!("acme/repo{n}"),
+        };
+        let settings = Settings {
+            watched_repos: (1..=10).map(repo).collect(),
+            ..Settings::default()
+        };
+
+        let view = SettingsView::new(&settings, Some(2));
+
+        // 2 workspaces + 10 repos, cada 2 min (por defecto).
+        assert_eq!(view.quota.requests_per_hour, 360);
     }
 
     #[test]

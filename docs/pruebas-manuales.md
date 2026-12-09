@@ -56,6 +56,22 @@ Usar un token de prueba con los 4 scopes de solo lectura (ver README). Tener a m
 | S12 | Reaparición: **Quitar** un PR donde se es revisor (confirmar) y que el autor pida cambios | Vuelve a aparecer. Anotar si **comentar** en el PR también lo hace reaparecer (B5 del Hito 3: depende de si Bitbucket actualiza `participated_on`). |
 | S13 | Suspender la PC más que el intervalo y reanudar                                           | Sincroniza dentro de los 30 s siguientes al despertar.                                                                                              |
 
+## Configuración (Hito 7)
+
+Con un token de prueba guardado (ver "Sincronización con Bitbucket").
+
+| #   | Prueba                                                                                                            | Esperado                                                                                                                                                                |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1  | Abrir **Configuración**                                                                                           | Título "Configuración"; secciones Token de Bitbucket, Repositorios seguidos como revisor, General y Notificaciones.                                                     |
+| C2  | Token sin fecha → **Vencimiento del token guardado** = dentro de 10 días → **Guardar fecha**                      | Aviso amarillo "El token vence en 10 días (…)" en Configuración. En el widget, "El token vence en 10 días." con **Renovarlo**, que abre Configuración.                  |
+| C3  | Poner la fecha de ayer                                                                                            | Aviso rojo "El token venció el …" en los dos lugares. Con una fecha a más de 14 días, ningún aviso en el widget.                                                        |
+| C4  | Guardar un token que además tenga un permiso de escritura                                                         | Se guarda y avisa "El token tiene permisos que la app no usa (…)".                                                                                                      |
+| C5  | Repositorios: abrir la sección, cambiar de workspace, buscar por nombre                                           | Al abrir se listan los repos del primer workspace; al cambiar, los resultados del anterior desaparecen; "Buscar" filtra.                                                |
+| C6  | En un workspace con más de 25 repos, **Cargar más**                                                               | Se agregan los siguientes sin repetir; el botón desaparece en la última página.                                                                                         |
+| C7  | Seguir repos y cambiar **Actualizar cada** a 1 min                                                                | La estimación sube; por encima de 600 consultas por hora aparece el consejo en amarillo y por encima de 1.000, en rojo. Después del primer ciclo desaparece "(aprox.)". |
+| C8  | Con la app compilada (`pnpm tauri build`), **Iniciar con el sistema** encendido → cerrar sesión y volver a entrar | El widget arranca solo. En el Administrador de tareas → Aplicaciones de arranque aparece la app.                                                                        |
+| C9  | Deshabilitarla en el Administrador de tareas y volver a abrir Configuración                                       | El interruptor aparece apagado. Apagarlo desde Configuración: al volver a entrar, no arranca.                                                                           |
+
 ## Notificaciones (Hito 4b)
 
 Con la app en marcha y sincronizada (S3). En `pnpm tauri dev` los avisos de Windows salen como "Windows PowerShell": es esperado; repetir N8 con la app instalada.
@@ -77,15 +93,16 @@ Con la app en marcha y sincronizada (S3). En `pnpm tauri dev` los avisos de Wind
 
 ## macOS (requiere un compañero con Mac)
 
-| #   | Prueba                                                            | Esperado                                                                                                                           |
-| --- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| M1  | Iniciar la app                                                    | El widget aparece arriba a la derecha del monitor principal, debajo de la barra de menús. Fondo transparente fuera de los paneles. |
-| M2  | Modo **Fondo**: mover otra ventana encima                         | La otra ventana tapa al widget.                                                                                                    |
-| M3  | Modo **Fondo**: hacer clic en el widget y después en otra ventana | El widget no queda por encima.                                                                                                     |
-| M4  | Cambiar de escritorio (Spaces)                                    | El widget aparece en todos los escritorios.                                                                                        |
-| M5  | Mission Control y "Mostrar escritorio" (gesto o F11)              | Anotar el comportamiento.                                                                                                          |
-| M6  | Cambiar a **Siempre encima** y volver a **Fondo**                 | Igual que W5 y W6.                                                                                                                 |
-| M7  | **Quitar** en un PR                                               | Igual que W7.                                                                                                                      |
-| M8  | Pantalla externa con distinta escala                              | El widget queda en la esquina del monitor principal.                                                                               |
-| M9  | Ícono en el Dock                                                  | No aparece; la app está en la barra de menús (clic → trae el widget; menú con Salir).                                              |
-| M10 | Arrastrar el widget, salir y volver a abrir                       | Igual que W14 y W15.                                                                                                               |
+| #   | Prueba                                                                      | Esperado                                                                                                                           |
+| --- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| M1  | Iniciar la app                                                              | El widget aparece arriba a la derecha del monitor principal, debajo de la barra de menús. Fondo transparente fuera de los paneles. |
+| M2  | Modo **Fondo**: mover otra ventana encima                                   | La otra ventana tapa al widget.                                                                                                    |
+| M3  | Modo **Fondo**: hacer clic en el widget y después en otra ventana           | El widget no queda por encima.                                                                                                     |
+| M4  | Cambiar de escritorio (Spaces)                                              | El widget aparece en todos los escritorios.                                                                                        |
+| M5  | Mission Control y "Mostrar escritorio" (gesto o F11)                        | Anotar el comportamiento.                                                                                                          |
+| M6  | Cambiar a **Siempre encima** y volver a **Fondo**                           | Igual que W5 y W6.                                                                                                                 |
+| M7  | **Quitar** en un PR                                                         | Igual que W7.                                                                                                                      |
+| M8  | Pantalla externa con distinta escala                                        | El widget queda en la esquina del monitor principal.                                                                               |
+| M9  | Ícono en el Dock                                                            | No aparece; la app está en la barra de menús (clic → trae el widget; menú con Salir).                                              |
+| M10 | Arrastrar el widget, salir y volver a abrir                                 | Igual que W14 y W15.                                                                                                               |
+| M11 | Configuración → **Iniciar con el sistema**, cerrar sesión y volver a entrar | Igual que C8 (LaunchAgent en `~/Library/LaunchAgents`).                                                                            |

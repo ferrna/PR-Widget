@@ -9,6 +9,7 @@ mod error;
 mod fs_util;
 mod notify;
 mod poller;
+mod quota;
 mod settings;
 mod sound;
 mod tracker;
@@ -40,6 +41,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // Solo se usa desde Rust: ninguna capability habilita sus comandos al frontend.
         .plugin(tauri_plugin_notification::init())
+        // Ídem: solo `commands::get_autostart` / `set_autostart`. Sin argumentos extra.
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join(SETTINGS_FILE);
             let settings = SettingsState::load(settings_path);
@@ -142,10 +148,13 @@ pub fn run() {
             commands::get_settings,
             commands::update_settings,
             commands::get_account,
+            commands::set_token_expiry,
             commands::save_credentials,
             commands::clear_credentials,
             commands::list_workspaces,
             commands::search_repositories,
+            commands::get_autostart,
+            commands::set_autostart,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar PR Widget");

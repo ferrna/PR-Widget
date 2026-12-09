@@ -137,10 +137,12 @@ pr-widget/
 │  │  │  ├─ StatusBanner.tsx  # sin configurar / token inválido / sin red / límite API
 │  │  │  └─ EmptyState.tsx
 │  │  └─ settings/
-│  │     ├─ SettingsApp.tsx
-│  │     ├─ CredentialsForm.tsx
-│  │     ├─ RepoSelector.tsx  # workspace + búsqueda + checkboxes + estimación de cuota
-│  │     └─ GeneralSettings.tsx # capa (fondo/encima), intervalo, inicio con el sistema
+│  │     ├─ SettingsApp.tsx   # carga y evento `settings://updated`; arma las secciones
+│  │     ├─ CredentialsSection.tsx # token, cuenta, vencimiento (aviso), scopes de más
+│  │     ├─ RepoSelector.tsx  # workspace + búsqueda paginada + checkboxes + tope
+│  │     ├─ QuotaSummary.tsx  # consultas por hora estimadas (las calcula Rust)
+│  │     ├─ GeneralSection.tsx # intervalo, inicio con el sistema
+│  │     └─ NotificationsSection.tsx
 │  ├─ ipc/
 │  │  ├─ commands.ts          # wrappers tipados de invoke
 │  │  ├─ events.ts            # listeners tipados
@@ -167,6 +169,7 @@ pr-widget/
 │     ├─ window.rs            # posición top-right, capa, alto, reposicionamiento
 │     ├─ tray.rs              # icono de bandeja/menú
 │     ├─ poller.rs            # loop de sincronización, backoff, refresco manual
+│     ├─ quota.rs             # estimación de consultas por hora (función pura)
 │     ├─ notify.rs            # notificaciones: qué avisar (puro), entrega y clic
 │     ├─ bitbucket/
 │     │  ├─ mod.rs            # validación de slugs y uuids antes de armar URLs
@@ -219,7 +222,7 @@ Cada ciclo (intervalo configurable: 1, 2 (por defecto), 5 o 10 min; también al 
 6. **Reconciliar** (función pura) → nuevo `TrackerState` + lista de eventos de dominio (`Added`, `ReadyForReview`, `Updated`, `ChangesRequested`, `Reappeared`, `Merged`, `Declined`, `Removed`). Los que pueden notificar llevan el rol del usuario (autor/revisor). **Alimentan las notificaciones (R12, ver más abajo).**
 7. Persistir (escritura atómica) y emitir `snapshot://updated` al frontend.
 
-**Presupuesto de cuota** (ejemplo: 2 workspaces + 10 repos, cada 2 min): (2 + 10) × 30 = **360 req/h** + detalles ocasionales, contra 1.000/h. El selector de repos mostrará la **estimación en vivo** y advertirá por encima de ~600 req/h (la cuota es por usuario y la comparten otras herramientas que use la misma cuenta).
+**Presupuesto de cuota** (ejemplo: 2 workspaces + 10 repos, cada 2 min): (2 + 10) × 30 = **360 req/h** + detalles ocasionales, contra 1.000/h. Configuración muestra la **estimación en vivo** (`quota::estimate`, en `SettingsView.quota`): se recalcula con cada repo seguido y cada cambio de intervalo, advierte por encima de 600 req/h y marca en rojo por encima de 1.000 (la cuota es por usuario y la comparten otras herramientas que use la misma cuenta). Los workspaces salen del último ciclo o de `list_workspaces`; antes de conocerlos se asume 1 y la UI dice "aprox.".
 
 **Errores y espera** (`poller.rs`; un solo loop, nunca ciclos concurrentes: "Actualizar" y los cambios de configuración solo lo despiertan con `tokio::sync::Notify`):
 
@@ -254,6 +257,17 @@ Cada ciclo (intervalo configurable: 1, 2 (por defecto), 5 o 10 min; también al 
 | Revisor | Si no (o sin cuenta configurada)                           | `needs_my_review`         | naranja  | naranja                    |
 
 "Aprobado" con todos los revisores es la lectura más estricta de "listo para mergear"; si el equipo usa "una aprobación alcanza", se cambia en `view::author_approved`. Los colores siempre van con texto (chip) o con su descripción accesible (contadores).
+
+### Ventana de configuración (Hito 7)
+
+Secciones (un componente cada una, `src/windows/settings/`):
+
+- **Token de Bitbucket:** cuenta, vencimiento y carga de un token nuevo (con los 4 scopes listados). El vencimiento lo indica el usuario (la API no lo informa): días restantes con aviso desde 14 días antes y en rojo el día del vencimiento o después. Se puede cambiar la fecha sin volver a pegar el token (`set_token_expiry`). Si el token tiene scopes que no son de lectura, se avisa (no se bloquea).
+- **Repositorios seguidos como revisor:** al elegir un workspace se listan sus repos; "Buscar" filtra por nombre; "Cargar más" pagina (25 por página). Cambiar de workspace limpia los resultados y solo cuenta la respuesta de la última búsqueda. Con 50 seguidos, los demás quedan deshabilitados con el motivo. Muestra la cuota estimada.
+- **General:** intervalo de sincronización e **Iniciar con el sistema** (apagado por defecto, D13). El estado se lee del sistema (registro de Windows, LaunchAgent en macOS), no de `settings.json`: el usuario puede cambiarlo desde el Administrador de tareas. En `tauri dev` registra el ejecutable de desarrollo: se prueba con la app compilada.
+- **Notificaciones:** general, tipos y sonido.
+
+El widget muestra el mismo aviso de vencimiento (desde 14 días antes, también en modo compacto) con un botón que abre Configuración.
 
 ### Notificaciones (R12, Hito 4b)
 
@@ -305,24 +319,26 @@ La reaparición compara contra el `updated_on` que tenía el PR al quitarlo, que
 
 **Comandos** (todos validan su entrada en Rust):
 
-| Comando                                   | Ventana          | Descripción                                                                                                                                                            |
-| ----------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_snapshot`                            | widget, settings | Snapshot actual (cards + estado de sync)                                                                                                                               |
-| `refresh_now`                             | widget, settings | Despierta el poller                                                                                                                                                    |
-| `set_collapsed(key, collapsed)`           | widget           | Persiste colapso                                                                                                                                                       |
-| `remove_pr(key)`                          | widget           | Oculta/elimina (la confirmación es UI)                                                                                                                                 |
-| `open_pr(key)`                            | widget           | Abre en el navegador la URL **guardada en Rust** (nunca una URL enviada por el frontend); se valida el host parseado (`https`, `bitbucket.org`, sin usuario ni puerto) |
-| `report_content_height(px)`               | widget           | Rust ajusta y recorta el alto de la ventana                                                                                                                            |
-| `get_compact` / `set_compact(compact)`    | widget           | Modo compacto del widget (se guarda en la configuración)                                                                                                               |
-| `open_settings`                           | widget           | Crea/enfoca la ventana settings                                                                                                                                        |
-| `get_settings` / `update_settings(patch)` | settings         | Config no secreta                                                                                                                                                      |
-| `get_account`                             | settings         | `{ configured, displayName, tokenExpiresOn? }` (nunca el token)                                                                                                        |
-| `save_credentials(token, expiresOn?)`     | settings         | Valida con `GET /2.0/user` antes de guardar en el llavero                                                                                                              |
-| `clear_credentials`                       | settings         | Borra el token del llavero y el estado                                                                                                                                 |
-| `list_workspaces`                         | settings         | Para el selector                                                                                                                                                       |
-| `search_repositories(ws, query, page)`    | settings         | `role=member` + `q=name~"..."`                                                                                                                                         |
+| Comando                                    | Ventana          | Descripción                                                                                                                                                            |
+| ------------------------------------------ | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_snapshot`                             | widget, settings | Snapshot actual (cards + estado de sync)                                                                                                                               |
+| `refresh_now`                              | widget, settings | Despierta el poller                                                                                                                                                    |
+| `set_collapsed(key, collapsed)`            | widget           | Persiste colapso                                                                                                                                                       |
+| `remove_pr(key)`                           | widget           | Oculta/elimina (la confirmación es UI)                                                                                                                                 |
+| `open_pr(key)`                             | widget           | Abre en el navegador la URL **guardada en Rust** (nunca una URL enviada por el frontend); se valida el host parseado (`https`, `bitbucket.org`, sin usuario ni puerto) |
+| `report_content_height(px)`                | widget           | Rust ajusta y recorta el alto de la ventana                                                                                                                            |
+| `get_compact` / `set_compact(compact)`     | widget           | Modo compacto del widget (se guarda en la configuración)                                                                                                               |
+| `open_settings`                            | widget           | Crea/enfoca la ventana settings                                                                                                                                        |
+| `get_settings` / `update_settings(patch)`  | settings         | Config no secreta                                                                                                                                                      |
+| `get_account`                              | settings         | `{ configured, displayName, tokenExpiresOn?, tokenExpiresInDays? }` (nunca el token)                                                                                   |
+| `save_credentials(token, expiresOn?)`      | settings         | Valida con `GET /2.0/user` antes de guardar en el llavero; devuelve `{ account, writeScopes }` (scopes que no son de lectura, para avisar)                             |
+| `set_token_expiry(expiresOn?)`             | settings         | Cambia el vencimiento sin volver a pedir el token                                                                                                                      |
+| `get_autostart` / `set_autostart(enabled)` | settings         | Inicio con el sistema (`tauri-plugin-autostart`; el estado lo informa el sistema)                                                                                      |
+| `clear_credentials`                        | settings         | Borra el token del llavero y el estado                                                                                                                                 |
+| `list_workspaces`                          | settings         | Para el selector                                                                                                                                                       |
+| `search_repositories(ws, query, page)`     | settings         | `role=member` + `q=name~"..."`                                                                                                                                         |
 
-Cada comando necesita su permiso `allow-<comando>` en la capability de la ventana (`src-tauri/capabilities/widget.json` y `settings.json`): el widget no puede invocar los de credenciales ni los de configuración. `get_layer_mode` y `set_layer_mode` están en las dos (el selector se muda a configuración en el Hito 7).
+Cada comando necesita su permiso `allow-<comando>` en la capability de la ventana (`src-tauri/capabilities/widget.json` y `settings.json`): el widget no puede invocar los de credenciales ni los de configuración. `get_layer_mode` y `set_layer_mode` están en las dos; el selector de capa queda en el widget (`LayerControl`), como lo pidió el usuario en los Hitos 5/6. Los plugins de notificación y autostart no dan permisos al frontend: se usan solo desde Rust.
 
 **Eventos**: `snapshot://updated` (payload `Snapshot`), `settings://updated` (payload `SettingsView`).
 
@@ -413,9 +429,9 @@ Repo **público** recomendado: GitHub Actions es gratis e ilimitado en repos pú
 | **3. Tracker**                       | `tracker/*` (modelo, reconcile, view, store) con tests de todas las reglas                                                                                                                                                                                                         | Tests de cada fila de la tabla de reglas                                             |
 | **4. Poller + IPC**                  | `poller`, `commands`, eventos, `ts-rs`                                                                                                                                                                                                                                             | Snapshot real llega al frontend                                                      |
 | **4b. Notificaciones**               | Eventos con rol, `notify` (plan puro + entrega con `tauri-plugin-notification`), preferencias, clic que abre el PR                                                                                                                                                                 | Tests del plan de avisos + pruebas manuales N1–N9                                    |
-| **5. Ventanas y sistema**            | `window` (capa, alto, mover con el mouse y recordar la posición, traer al frente), tray, single-instance, Dock en macOS. Pendiente: autostart                                                                                                                                      | Checklist manual Windows/macOS                                                       |
-| **6. UI widget**                     | Header arrastrable, tarjetas con estado por rol, colapsar, modal de quitar, modo compacto con contadores, capa colapsable, estados vacíos. Pendiente: banners (token por vencer)                                                                                                   | Tests Vitest + revisión visual                                                       |
-| **7. UI configuración**              | Credenciales, selector de repos con estimación de cuota, preferencias                                                                                                                                                                                                              | Tests Vitest + flujo completo manual                                                 |
+| **5. Ventanas y sistema**            | `window` (capa, alto, mover con el mouse y recordar la posición, traer al frente), tray, single-instance, Dock en macOS                                                                                                                                                            | Checklist manual Windows/macOS                                                       |
+| **6. UI widget**                     | Header arrastrable, tarjetas con estado por rol, colapsar, modal de quitar, modo compacto con contadores, capa colapsable, estados vacíos, aviso de vencimiento del token                                                                                                          | Tests Vitest + revisión visual                                                       |
+| **7. UI configuración**              | Credenciales (vencimiento con aviso, scopes de más), selector de repos paginado con estimación de cuota, preferencias, inicio con el sistema                                                                                                                                       | Tests Vitest + flujo completo manual                                                 |
 | **8. Endurecimiento**                | Manifiesto de permisos por comando, CSP final, revisión de seguridad, `cargo audit` / `pnpm audit`                                                                                                                                                                                 | `/security-review` sin hallazgos altos                                               |
 | **9. Distribución**                  | `release.yml`, claves del updater, `SHA256SUMS`, guías de instalación                                                                                                                                                                                                              | Release de prueba instalable en ambos SO                                             |
 

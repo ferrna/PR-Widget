@@ -251,7 +251,7 @@ impl SettingsState {
     pub fn update(&self, change: impl FnOnce(&mut Settings)) -> AppResult<Settings> {
         if self.unreadable {
             return Err(AppError::SettingsIo(
-                "no se pudo leer la configuración guardada al iniciar; reiniciá la app para no sobrescribirla"
+                "no se pudo leer la configuración guardada al iniciar; hay que reiniciar la app para no sobrescribirla"
                     .to_owned(),
             ));
         }
