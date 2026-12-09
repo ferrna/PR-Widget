@@ -2,10 +2,12 @@
 //! respalda en `tracker.json.bak`), escritura atómica y nunca se sobrescribe un archivo
 //! que existía pero no se pudo leer.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use super::model::TrackerState;
+use super::model::{BuildSummary, PrKey, TrackerEvent, TrackerState};
+use super::reconcile::{self, LookupResult, Observation};
 use crate::error::{AppError, AppResult};
 use crate::fs_util::{self, JsonFile};
 
@@ -63,6 +65,24 @@ impl TrackerStore {
         Ok(result)
     }
 
+    /// Aplica un ciclo del poller ([`reconcile::reconcile`]) **sobre el estado actual**,
+    /// dentro del lock, y lo guarda. Es la forma de usarlo desde el poller: reconciliar sobre
+    /// una copia tomada antes de las requests y después reemplazar el estado pisaría lo que
+    /// el usuario colapsó o quitó mientras tanto. Si el guardado falla no cambia nada y el
+    /// ciclo siguiente vuelve a producir los mismos eventos.
+    pub fn reconcile(
+        &self,
+        obs: &Observation,
+        lookups: &HashMap<PrKey, LookupResult>,
+        builds: &HashMap<PrKey, BuildSummary>,
+    ) -> AppResult<Vec<TrackerEvent>> {
+        self.update(|state| {
+            let reconciled = reconcile::reconcile(state, obs, lookups, builds);
+            *state = reconciled.state;
+            Ok(reconciled.events)
+        })
+    }
+
     fn lock(&self) -> MutexGuard<'_, TrackerState> {
         self.current.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -73,7 +93,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::tracker::model::test_support::{REPO_WEB, at, state_with, tracked};
+    use crate::tracker::model::test_support::{ME, REPO_WEB, at, state_with, tracked};
     use crate::tracker::model::{TRACKER_FILE, pr_key};
 
     fn tracker_path() -> (tempfile::TempDir, PathBuf) {
@@ -111,6 +131,42 @@ mod tests {
         let reloaded = TrackerStore::load(path).snapshot();
         assert!(reloaded.prs[&pr_key(REPO_WEB, 1)].collapsed);
         assert_eq!(reloaded.prs.len(), 1);
+    }
+
+    #[test]
+    fn reconcile_se_aplica_sobre_el_estado_actual() {
+        let (_dir, path) = tracker_path();
+        let key = pr_key(REPO_WEB, 1);
+        let store = TrackerStore::load(path.clone());
+        store
+            .update(|state| {
+                *state = state_with(vec![tracked(REPO_WEB, 1, 0)]);
+                Ok(())
+            })
+            .unwrap();
+        // El poller tomó una copia antes de sus requests...
+        let before_requests = store.snapshot();
+        // ...y mientras tanto el usuario quitó la tarjeta.
+        store.update(|state| state.remove(&key, at(5))).unwrap();
+        let obs = Observation {
+            me: ME.into(),
+            watched_repos: [REPO_WEB.to_owned()].into(),
+            failed_repos: [REPO_WEB.to_owned()].into(),
+            ..Observation::default()
+        };
+
+        let events = store
+            .reconcile(&obs, &HashMap::new(), &HashMap::new())
+            .unwrap();
+
+        assert!(events.is_empty());
+        assert!(before_requests.prs[&key].hidden.is_none());
+        let reloaded = TrackerStore::load(path).snapshot();
+        assert!(
+            reloaded.prs[&key].hidden.is_some(),
+            "no se pisa la acción del usuario"
+        );
+        assert!(reloaded.synced_once);
     }
 
     #[test]

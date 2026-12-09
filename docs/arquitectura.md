@@ -247,7 +247,7 @@ La reaparición compara contra el `updated_on` que tenía el PR al quitarlo, que
 1. `pending_lookups(&estado, &observación)` → PRs a consultar en detalle. La observación lleva los listados, los repos seguidos y qué fuentes fallaron (`failed_workspaces`, `failed_repos`).
 2. `needs_build_refresh(&estado, &pr)` y `summarize_builds(&statuses)` → builds a refrescar y su resumen.
 3. `reconcile(&estado, &observación, &consultas, &builds)` → estado nuevo + eventos (`Added`, `Updated`, `ChangesRequested`, `Reappeared`, `Merged`, `Declined`, `Removed`). `synced_once` indica si ya hubo un primer ciclo (el primero trae todo como `Added`).
-4. `TrackerStore::update` persiste (solo si cambió algo) y `view::cards(&estado)` arma las tarjetas.
+4. El poller aplica el paso 3 con `TrackerStore::reconcile(&observación, &consultas, &builds)`, que reconcilia **sobre el estado actual dentro del lock** (así no pisa lo que el usuario colapsó o quitó durante el ciclo) y persiste solo si cambió algo. Los comandos usan `TrackerStore::update` y `view::cards(&estado)` arma las tarjetas.
 
 ### Contrato frontend ↔ backend
 
