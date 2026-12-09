@@ -1,0 +1,109 @@
+import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
+import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+import { settingsView } from '../../test/fixtures';
+import { SettingsApp } from './SettingsApp';
+
+// Desmontar antes de limpiar los mocks: al desmontar se deja de escuchar eventos, y eso
+// usa el mock que `clearMocks` borra.
+afterEach(() => {
+  cleanup();
+  clearMocks();
+});
+
+const CONFIGURED = { configured: true, displayName: 'Ana Pérez', tokenExpiresOn: null };
+const UNCONFIGURED = { configured: false, displayName: null, tokenExpiresOn: null };
+const REPO = {
+  uuid: '{00000000-0000-4000-8000-0000000000a1}',
+  workspace: 'acme',
+  slug: 'web',
+  name: 'Web',
+  fullName: 'acme/web',
+};
+
+describe('SettingsApp (provisoria)', () => {
+  it('guarda el token y lo borra del campo', async () => {
+    const user = userEvent.setup();
+    const calls: Array<{ cmd: string; args: unknown }> = [];
+    mockIPC(
+      (cmd, args) => {
+        calls.push({ cmd, args });
+        if (cmd === 'get_account') return UNCONFIGURED;
+        if (cmd === 'get_settings') return settingsView();
+        if (cmd === 'save_credentials') return CONFIGURED;
+        if (cmd === 'list_workspaces') return [];
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+    render(<SettingsApp />);
+    const input = await screen.findByLabelText('API token (scopes de solo lectura)');
+
+    await user.type(input, 'token-de-prueba');
+    await user.click(screen.getByRole('button', { name: 'Guardar token' }));
+
+    expect(await screen.findByText('Token guardado para Ana Pérez.')).toBeInTheDocument();
+    expect(input).toHaveValue('');
+    expect(calls).toContainEqual({
+      cmd: 'save_credentials',
+      args: { token: 'token-de-prueba', expiresOn: null },
+    });
+  });
+
+  it('muestra el error si Bitbucket rechaza el token', async () => {
+    const user = userEvent.setup();
+    mockIPC(
+      (cmd) => {
+        if (cmd === 'get_account') return UNCONFIGURED;
+        if (cmd === 'get_settings') return settingsView();
+        if (cmd === 'save_credentials') {
+          throw { code: 'missing_scopes', message: 'al token le faltan permisos' };
+        }
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+    render(<SettingsApp />);
+
+    await user.type(await screen.findByLabelText('API token (scopes de solo lectura)'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Guardar token' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('al token le faltan permisos');
+  });
+
+  it('busca repositorios y sigue uno', async () => {
+    const user = userEvent.setup();
+    const updates: unknown[] = [];
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === 'get_account') return CONFIGURED;
+        if (cmd === 'get_settings') return settingsView();
+        if (cmd === 'list_workspaces') return [{ uuid: '{w}', slug: 'acme' }];
+        if (cmd === 'search_repositories') {
+          return { values: [REPO], page: 1, hasNext: false, size: 1 };
+        }
+        if (cmd === 'update_settings') {
+          updates.push(args);
+          return settingsView({ watchedRepos: [{ ...REPO }] });
+        }
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+    render(<SettingsApp />);
+    await screen.findByRole('option', { name: 'acme' });
+
+    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'acme/web' }));
+
+    expect(updates).toEqual([
+      {
+        patch: {
+          watchedRepos: [{ workspace: 'acme', slug: 'web', uuid: REPO.uuid, fullName: 'acme/web' }],
+        },
+      },
+    ]);
+    expect(await screen.findByRole('checkbox', { name: 'acme/web' })).toBeChecked();
+  });
+});

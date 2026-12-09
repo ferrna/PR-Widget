@@ -66,20 +66,30 @@ impl TrackerStore {
     }
 
     /// Aplica un ciclo del poller ([`reconcile::reconcile`]) **sobre el estado actual**,
-    /// dentro del lock, y lo guarda. Es la forma de usarlo desde el poller: reconciliar sobre
-    /// una copia tomada antes de las requests y después reemplazar el estado pisaría lo que
-    /// el usuario colapsó o quitó mientras tanto. Si el guardado falla no cambia nada y el
-    /// ciclo siguiente vuelve a producir los mismos eventos.
-    pub fn reconcile(
+    /// dentro del lock, y lo guarda; solo si `still_valid()` es verdadero **con el lock
+    /// tomado** (si no, devuelve `None` sin tocar nada).
+    ///
+    /// - Reconciliar sobre una copia tomada antes de las requests y después reemplazar el
+    ///   estado pisaría lo que el usuario colapsó o quitó mientras tanto.
+    /// - El poller usa `still_valid` para descartar un ciclo cuyas credenciales cambiaron
+    ///   mientras corría: el chequeo y la escritura no se pueden intercalar con el vaciado
+    ///   del tracker que hace `save_credentials`.
+    /// - Si el guardado falla no cambia nada y el ciclo siguiente vuelve a producir los
+    ///   mismos eventos.
+    pub fn reconcile_if(
         &self,
+        still_valid: impl FnOnce() -> bool,
         obs: &Observation,
         lookups: &HashMap<PrKey, LookupResult>,
         builds: &HashMap<PrKey, BuildSummary>,
-    ) -> AppResult<Vec<TrackerEvent>> {
+    ) -> AppResult<Option<Vec<TrackerEvent>>> {
         self.update(|state| {
+            if !still_valid() {
+                return Ok(None);
+            }
             let reconciled = reconcile::reconcile(state, obs, lookups, builds);
             *state = reconciled.state;
-            Ok(reconciled.events)
+            Ok(Some(reconciled.events))
         })
     }
 
@@ -156,10 +166,10 @@ mod tests {
         };
 
         let events = store
-            .reconcile(&obs, &HashMap::new(), &HashMap::new())
+            .reconcile_if(|| true, &obs, &HashMap::new(), &HashMap::new())
             .unwrap();
 
-        assert!(events.is_empty());
+        assert_eq!(events, Some(Vec::new()));
         assert!(before_requests.prs[&key].hidden.is_none());
         let reloaded = TrackerStore::load(path).snapshot();
         assert!(
@@ -167,6 +177,25 @@ mod tests {
             "no se pisa la acción del usuario"
         );
         assert!(reloaded.synced_once);
+    }
+
+    #[test]
+    fn reconcile_if_no_toca_nada_si_ya_no_es_valido() {
+        let (_dir, path) = tracker_path();
+        let store = TrackerStore::load(path.clone());
+
+        let result = store
+            .reconcile_if(
+                || false,
+                &Observation::default(),
+                &HashMap::new(),
+                &HashMap::new(),
+            )
+            .unwrap();
+
+        assert_eq!(result, None);
+        assert!(!store.snapshot().synced_once);
+        assert!(!path.exists());
     }
 
     #[test]

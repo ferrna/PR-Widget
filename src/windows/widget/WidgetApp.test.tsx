@@ -1,16 +1,27 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
+import { snapshot } from '../../test/fixtures';
 import { WidgetApp } from './WidgetApp';
 
+// Desmontar antes de limpiar los mocks: al desmontar se deja de escuchar eventos, y eso
+// usa el mock que `clearMocks` borra.
 afterEach(() => {
+  cleanup();
   clearMocks();
 });
 
-describe('WidgetApp (Hito 1)', () => {
+/** Mock base: snapshot vacío y eventos simulados; `handler` responde el resto. */
+function mockBackend(handler: (cmd: string, args: unknown) => unknown) {
+  mockIPC((cmd, args) => (cmd === 'get_snapshot' ? snapshot({ cards: [] }) : handler(cmd, args)), {
+    shouldMockEvents: true,
+  });
+}
+
+describe('WidgetApp (vista provisoria)', () => {
   it('muestra la capa actual que informa Rust', async () => {
-    mockIPC((cmd) => (cmd === 'get_layer_mode' ? 'top' : null));
+    mockBackend((cmd) => (cmd === 'get_layer_mode' ? 'top' : null));
 
     render(<WidgetApp />);
 
@@ -19,10 +30,19 @@ describe('WidgetApp (Hito 1)', () => {
     });
   });
 
+  it('muestra el estado de la sincronización', async () => {
+    mockBackend(() => 'bottom');
+
+    render(<WidgetApp />);
+
+    expect(await screen.findByText('Al día')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pull requests (0)' })).toBeInTheDocument();
+  });
+
   it('cambia la capa invocando set_layer_mode', async () => {
     const user = userEvent.setup();
     const setCalls: unknown[] = [];
-    mockIPC((cmd, args) => {
+    mockBackend((cmd, args) => {
       if (cmd === 'get_layer_mode') {
         return 'bottom';
       }
@@ -46,11 +66,11 @@ describe('WidgetApp (Hito 1)', () => {
 
   it('si Rust falla, muestra el error y mantiene la capa', async () => {
     const user = userEvent.setup();
-    mockIPC((cmd) => {
-      if (cmd === 'get_layer_mode') {
-        return 'bottom';
+    mockBackend((cmd) => {
+      if (cmd === 'set_layer_mode') {
+        throw { code: 'window', message: 'No se pudo aplicar la capa.' };
       }
-      throw { code: 'window', message: 'No se pudo aplicar la capa.' };
+      return cmd === 'get_layer_mode' ? 'bottom' : null;
     });
     render(<WidgetApp />);
     await waitFor(() => {
@@ -65,7 +85,7 @@ describe('WidgetApp (Hito 1)', () => {
 
   it('abre el modal de prueba y registra la cancelación', async () => {
     const user = userEvent.setup();
-    mockIPC((cmd) => (cmd === 'get_layer_mode' ? 'bottom' : null));
+    mockBackend((cmd) => (cmd === 'get_layer_mode' ? 'bottom' : null));
     render(<WidgetApp />);
 
     await user.click(screen.getByRole('button', { name: 'Abrir modal de prueba' }));

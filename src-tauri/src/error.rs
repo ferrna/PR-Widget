@@ -26,6 +26,13 @@ pub enum AppError {
     /// No se pudo leer o escribir `settings.json`.
     #[error("no se pudo guardar la configuración: {0}")]
     SettingsIo(String),
+    /// No hay token o cuenta configurados.
+    #[error("falta configurar el token de Bitbucket")]
+    NotConfigured,
+    /// No se pudo abrir el navegador.
+    #[error("no se pudo abrir el navegador: {0}")]
+    Opener(String),
+
     /// No se pudo guardar `tracker.json` (estado de las tarjetas).
     #[error("no se pudo guardar el estado de las tarjetas: {0}")]
     StateIo(String),
@@ -79,6 +86,8 @@ impl AppError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Window(_) => "window",
+            Self::NotConfigured => "not_configured",
+            Self::Opener(_) => "opener",
             Self::WindowNotFound(_) => "window_not_found",
             Self::InvalidToken(_) => "invalid_token",
             Self::Credentials(_) => "credentials",

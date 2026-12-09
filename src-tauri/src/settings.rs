@@ -12,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::bitbucket::{validate_slug, validate_uuid};
 use crate::error::{AppError, AppResult};
@@ -42,8 +43,9 @@ pub struct Account {
 }
 
 /// Repositorio en el que se buscan PRs donde el usuario es revisor.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub struct WatchedRepo {
     /// Slug del workspace.
     pub workspace: String,
@@ -173,6 +175,11 @@ impl SettingsState {
             current: Mutex::new(current),
             unreadable,
         }
+    }
+
+    /// Copia de la configuración actual.
+    pub fn current(&self) -> Settings {
+        self.lock().clone()
     }
 
     /// Capa guardada de la ventana del widget.

@@ -1,6 +1,14 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, describe, expect, it } from 'vitest';
-import { errorMessage, getLayerMode, setLayerMode } from './commands';
+import {
+  errorMessage,
+  getLayerMode,
+  saveCredentials,
+  searchRepositories,
+  setCollapsed,
+  setLayerMode,
+  updateSettings,
+} from './commands';
 
 afterEach(() => {
   clearMocks();
@@ -36,6 +44,28 @@ describe('setLayerMode', () => {
       code: 'window',
       message: 'fallo de ventana',
     });
+  });
+});
+
+describe('comandos con argumentos', () => {
+  it('envían los nombres de argumentos que espera Rust (camelCase)', async () => {
+    const calls: Array<{ cmd: string; args: unknown }> = [];
+    mockIPC((cmd, args) => {
+      calls.push({ cmd, args });
+      return null;
+    });
+
+    await setCollapsed('k#1', true);
+    await updateSettings({ pollIntervalMinutes: 5 });
+    await saveCredentials('token-de-prueba', null);
+    await searchRepositories('acme', 'web', 1);
+
+    expect(calls).toEqual([
+      { cmd: 'set_collapsed', args: { key: 'k#1', collapsed: true } },
+      { cmd: 'update_settings', args: { patch: { pollIntervalMinutes: 5 } } },
+      { cmd: 'save_credentials', args: { token: 'token-de-prueba', expiresOn: null } },
+      { cmd: 'search_repositories', args: { workspace: 'acme', query: 'web', page: 1 } },
+    ]);
   });
 });
 

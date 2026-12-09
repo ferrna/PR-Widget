@@ -31,7 +31,7 @@
       }
     ],
     "security": {
-      "capabilities": ["widget"],
+      "capabilities": ["widget", "settings"],
       "csp": {
         "default-src": "'self'",
         "script-src": "'self'",

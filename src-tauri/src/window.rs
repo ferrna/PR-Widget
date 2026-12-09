@@ -2,20 +2,27 @@
 //! principal y capa (detrás de todas las ventanas o siempre encima).
 
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, PhysicalPosition, PhysicalSize, Runtime, Webview, Window};
+use tauri::{
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, Runtime, Webview, WebviewUrl,
+    WebviewWindowBuilder, Window,
+};
+use ts_rs::TS;
 
 use crate::error::{AppError, AppResult};
 
 /// Label de la ventana del widget (debe coincidir con `tauri.conf.json`).
 pub const WIDGET_LABEL: &str = "widget";
+/// Label de la ventana de configuración (se crea bajo demanda).
+pub const SETTINGS_LABEL: &str = "settings";
 
 /// Margen entre la ventana y los bordes del área de trabajo, en píxeles lógicos.
 const MARGIN_LOGICAL: f64 = 12.0;
 
-/// Capa de la ventana. Se guarda en la configuración (`settings.rs`). Debe coincidir con
-/// `LayerMode` en `src/ipc/types.ts`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// Capa de la ventana. Se guarda en la configuración (`settings.rs`). El tipo de
+/// TypeScript se genera en `src/ipc/bindings/LayerMode.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
+#[ts(export)]
 pub enum LayerMode {
     /// Detrás de todas las ventanas (capa de escritorio).
     #[default]
@@ -96,6 +103,25 @@ pub fn widget_window<R: Runtime, M: Manager<R>>(manager: &M) -> AppResult<Window
         .ok_or(AppError::WindowNotFound(WIDGET_LABEL))?;
     let webview: &Webview<R> = webview_window.as_ref();
     Ok(webview.window())
+}
+
+/// Abre la ventana de configuración, o la trae al frente si ya está abierta (instancia
+/// única). Se llama desde un comando `async`: en Windows, crear una ventana desde un
+/// comando síncrono bloquea el hilo principal.
+pub fn open_settings_window<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
+        window.unminimize()?;
+        window.show()?;
+        window.set_focus()?;
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
+        .title("PR Widget: configuración")
+        .inner_size(520.0, 680.0)
+        .min_inner_size(420.0, 480.0)
+        .resizable(true)
+        .build()?;
+    Ok(())
 }
 
 #[cfg(test)]

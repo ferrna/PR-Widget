@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 use crate::bitbucket::validate_uuid;
 use crate::error::{AppError, AppResult};
@@ -29,8 +30,9 @@ pub fn pr_key(repo_uuid: &str, id: u64) -> PrKey {
 }
 
 /// Estado de una tarjeta. Los mergeados no tienen tarjeta: se eliminan.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[ts(export)]
 pub enum CardState {
     /// Abierto.
     Open,
@@ -48,8 +50,9 @@ impl CardState {
 }
 
 /// Resumen de los builds del último commit.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[ts(export)]
 pub enum BuildSummary {
     /// Sin builds.
     #[default]
@@ -66,8 +69,9 @@ pub enum BuildSummary {
 }
 
 /// Rol del usuario en un PR.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
+#[ts(export)]
 pub enum Role {
     /// Lo creó.
     Author,

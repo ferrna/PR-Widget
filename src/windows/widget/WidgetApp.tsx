@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { errorMessage, getLayerMode, setLayerMode } from '../../ipc/commands';
 import type { LayerMode } from '../../ipc/types';
+import { SnapshotPanel } from './SnapshotPanel';
 
 const LAYER_OPTIONS: ReadonlyArray<{ mode: LayerMode; label: string }> = [
   { mode: 'bottom', label: 'Fondo (detrás de las ventanas)' },
@@ -9,9 +10,9 @@ const LAYER_OPTIONS: ReadonlyArray<{ mode: LayerMode; label: string }> = [
 ];
 
 /**
- * Vista provisoria del Hito 1: sirve para validar la ventana (posición, capa y modal).
- * Las tarjetas de PRs reemplazan este contenido en el Hito 6 y el selector de capa
- * se muda a la ventana de configuración en el Hito 7.
+ * Vista provisoria: el snapshot real (Hito 4) y los controles del Hito 1 para validar la
+ * ventana (capa y modal). Las tarjetas de PRs reemplazan este contenido en el Hito 6 y
+ * el selector de capa se muda a la ventana de configuración en el Hito 7.
  */
 export function WidgetApp() {
   const [layer, setLayer] = useState<LayerMode | null>(null);
@@ -59,6 +60,8 @@ export function WidgetApp() {
       <header className="widget__header">
         <h1 className="widget__title">PR Widget</h1>
       </header>
+
+      <SnapshotPanel />
 
       <section className="panel" aria-labelledby="layer-title">
         <h2 id="layer-title" className="panel__title">

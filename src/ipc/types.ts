@@ -1,12 +1,8 @@
 /**
- * Capa de la ventana del widget.
- * - `bottom`: detrás de todas las ventanas (capa de escritorio).
- * - `top`: siempre encima.
- *
- * Debe coincidir con `LayerMode` en `src-tauri/src/window.rs` (serde `rename_all = "lowercase"`).
- * Desde el Hito 4 estos tipos se generan con ts-rs en `src/ipc/bindings/`.
+ * Tipos del IPC que no genera ts-rs. Los demás están en `./bindings/` (generados desde
+ * Rust al correr `cargo test`; no editarlos a mano).
  */
-export type LayerMode = 'bottom' | 'top';
+export type { LayerMode } from './bindings/LayerMode';
 
 /** Error que devuelven los comandos de Rust (`AppError` en `src-tauri/src/error.rs`). */
 export type AppError = {

@@ -1,6 +1,7 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { WidgetApp } from './windows/widget/WidgetApp';
+import { AppForWindow } from './windows/AppForWindow';
 import './styles/global.css';
 
 const root = document.getElementById('root');
@@ -10,6 +11,6 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <WidgetApp />
+    <AppForWindow label={getCurrentWindow().label} />
   </StrictMode>,
 );

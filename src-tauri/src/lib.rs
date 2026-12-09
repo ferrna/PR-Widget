@@ -1,33 +1,36 @@
 //! PR Widget: widget de escritorio para seguir pull requests de Bitbucket Cloud.
 
+mod bitbucket;
 mod commands;
+mod credentials;
+mod dto;
 mod error;
 mod fs_util;
+mod poller;
 mod settings;
-mod window;
-
-// El cliente de Bitbucket, el llavero y el tracker se conectan a comandos y al poller en
-// el Hito 4; hasta entonces solo los usan sus tests. Quitar estos `allow` en ese hito.
-#[allow(dead_code)]
-mod bitbucket;
-#[allow(dead_code)]
-mod credentials;
-#[allow(dead_code)]
 mod tracker;
+mod window;
 
 use tauri::{Manager, Runtime, WindowEvent};
 
+use crate::poller::PollerState;
 use crate::settings::{SETTINGS_FILE, SettingsState};
+use crate::tracker::model::TRACKER_FILE;
+use crate::tracker::store::TrackerStore;
 use crate::window::{LayerMode, WIDGET_LABEL};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join(SETTINGS_FILE);
             let settings = SettingsState::load(settings_path);
             let layer = settings.layer();
             app.manage(settings);
+            let tracker_path = app.path().app_data_dir()?.join(TRACKER_FILE);
+            app.manage(TrackerStore::load(tracker_path));
+            app.manage(PollerState::default());
 
             let widget = window::widget_window(app.handle())?;
             // Si no se puede ubicar, se muestra igual donde la deje el sistema en vez de
@@ -39,6 +42,8 @@ pub fn run() {
             // Se aplica después de mostrarla: en Windows, una ventana recién mostrada
             // puede quedar arriba aunque tenga `alwaysOnBottom` (tauri#9597).
             window::apply_layer(&widget, layer)?;
+
+            tauri::async_runtime::spawn(poller::run(app.handle().clone()));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -67,7 +72,20 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_layer_mode,
-            commands::set_layer_mode
+            commands::set_layer_mode,
+            commands::get_snapshot,
+            commands::refresh_now,
+            commands::set_collapsed,
+            commands::remove_pr,
+            commands::open_pr,
+            commands::open_settings,
+            commands::get_settings,
+            commands::update_settings,
+            commands::get_account,
+            commands::save_credentials,
+            commands::clear_credentials,
+            commands::list_workspaces,
+            commands::search_repositories,
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar PR Widget");

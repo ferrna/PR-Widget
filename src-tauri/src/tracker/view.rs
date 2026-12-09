@@ -3,12 +3,14 @@
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
+use ts_rs::TS;
 
 use super::model::{BuildSummary, CardState, PrKey, Role, TrackedPr, TrackerState};
 use super::reconcile::display_name_or_default;
 
 /// Aprobaciones de una tarjeta.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[ts(export)]
 pub struct Approvals {
     /// Revisores que aprobaron.
     pub approved: u32,
@@ -17,12 +19,14 @@ pub struct Approvals {
 }
 
 /// Una tarjeta del widget.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub struct PrCard {
     /// Clave estable (la que reciben `set_collapsed`, `remove_pr` y `open_pr`).
     pub key: PrKey,
-    /// Número del PR.
+    /// Número del PR. En JSON es un `number` (los ids de PR son chicos).
+    #[ts(type = "number")]
     pub id: u64,
     /// `"{workspace}/{slug}"`.
     pub repo_full_name: String,

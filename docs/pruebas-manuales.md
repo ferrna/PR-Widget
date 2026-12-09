@@ -25,6 +25,26 @@ Estas pruebas cubren lo que no se puede automatizar: cómo se comporta la ventan
 | W12 | Con el widget enfocado, Alt+F4; y clic derecho en la barra de tareas → "Cerrar ventana"                               | El widget no se cierra.                                                                                                                     |
 | W13 | Cambiar a **Siempre encima**, cerrar la app (Administrador de tareas o Ctrl+C en `pnpm tauri dev`) y volver a abrirla | Arranca en **Siempre encima** (la capa se guarda en `%APPDATA%\io.github.ferrna.prwidget\settings.json`).                                   |
 
+## Sincronización con Bitbucket (Hito 4)
+
+Usar un token de prueba con los 4 scopes de solo lectura (ver README). Tener a mano un PR propio abierto y otro en un repo donde se es revisor.
+
+| #   | Prueba                                                                                    | Esperado                                                                                                                                            |
+| --- | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | Iniciar la app sin token                                                                  | El panel dice **Sin configurar** y pide el token.                                                                                                   |
+| S2  | **Configuración** → pegar un token inválido → **Guardar token**                           | Error en rojo. No se guarda nada (el widget sigue en **Sin configurar**).                                                                           |
+| S3  | Guardar un token válido                                                                   | "Token guardado para …". En segundos el widget pasa a **Al día** y lista los PRs propios abiertos.                                                  |
+| S4  | Buscar un repo donde se es revisor y marcarlo                                             | Aparece en "Repositorios seguidos". El widget suma los PRs donde se es revisor.                                                                     |
+| S5  | Clic en el título de un PR                                                                | Se abre en el navegador.                                                                                                                            |
+| S6  | Mergear un PR propio en Bitbucket y pulsar **Actualizar**                                 | Desaparece del widget.                                                                                                                              |
+| S7  | Rechazar (decline) un PR y pulsar **Actualizar**                                          | Queda con "· Rechazado".                                                                                                                            |
+| S8  | Desconectar la red y pulsar **Actualizar**                                                | **Sin conexión**; los PRs siguen visibles. Al volver la red, se recupera solo en menos de un intervalo.                                             |
+| S9  | Cambiar el intervalo a 1 min y esperar                                                    | "Al día" se refresca cada minuto (la hora del próximo ciclo cambia).                                                                                |
+| S10 | **Borrar token** → confirmar                                                              | El widget vuelve a **Sin configurar** y sin PRs.                                                                                                    |
+| S11 | Revocar el token en Bitbucket y pulsar **Actualizar**                                     | **Token inválido o vencido**; no reintenta solo hasta guardar otro.                                                                                 |
+| S12 | Reaparición: **Quitar** un PR donde se es revisor (confirmar) y que el autor pida cambios | Vuelve a aparecer. Anotar si **comentar** en el PR también lo hace reaparecer (B5 del Hito 3: depende de si Bitbucket actualiza `participated_on`). |
+| S13 | Suspender la PC más que el intervalo y reanudar                                           | Sincroniza dentro de los 30 s siguientes al despertar.                                                                                              |
+
 ## macOS (requiere un compañero con Mac)
 
 | #   | Prueba                                                            | Esperado                                                                                                                           |

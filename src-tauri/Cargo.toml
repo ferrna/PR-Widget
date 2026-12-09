@@ -27,10 +27,17 @@ thiserror = "2"
 keyring = "4.2"
 # Cliente HTTP con rustls (certificados del sistema) y el proxy del sistema.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "system-proxy"] }
-# El token en memoria: no se imprime y se borra al liberarse.
-secrecy = "0.10"
+# El token en memoria: no se imprime y se borra al liberarse. `serde` permite recibirlo
+# del IPC directamente como secreto.
+secrecy = { version = "0.10", features = ["serde"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 url = "2"
+# Runtime async del poller (`Notify`, `sleep`); Tauri ya lo trae.
+tokio = { version = "1", features = ["sync", "time", "macros"] }
+# Tipos de TypeScript generados desde Rust en `src/ipc/bindings/` (al correr `cargo test`).
+ts-rs = { version = "12", features = ["chrono-impl"] }
+# Abre los PRs en el navegador. Se usa solo desde Rust: el frontend no tiene el permiso.
+tauri-plugin-opener = "2.7"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

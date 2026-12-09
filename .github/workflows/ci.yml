@@ -58,3 +58,12 @@ jobs:
       - name: cargo test
         run: cargo test
         working-directory: src-tauri
+      # `cargo test` regenera los tipos de TypeScript (ts-rs): tienen que estar commiteados.
+      - name: bindings de TypeScript al día
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain -- src/ipc/bindings)" ]; then
+            git status --porcelain -- src/ipc/bindings
+            echo "::error::Los bindings de src/ipc/bindings no están al día: correr cargo test y commitearlos."
+            exit 1
+          fi

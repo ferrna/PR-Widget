@@ -215,13 +215,22 @@ Cada ciclo (intervalo configurable: 1, 2 (por defecto), 5 o 10 min; también al 
 
 **Presupuesto de cuota** (ejemplo: 2 workspaces + 10 repos, cada 2 min): (2 + 10) × 30 = **360 req/h** + detalles ocasionales, contra 1.000/h. El selector de repos mostrará la **estimación en vivo** y advertirá por encima de ~600 req/h (la cuota es por usuario y la comparten otras herramientas que use la misma cuenta).
 
-**Errores y backoff**:
+**Errores y espera** (`poller.rs`; un solo loop, nunca ciclos concurrentes: "Actualizar" y los cambios de configuración solo lo despiertan con `tokio::sync::Notify`):
 
-- `401` → estado `unauthorized` ("token inválido o vencido"), se detiene el polling hasta que se guarde un token nuevo.
-- `429` → backoff exponencial (2×, máx. 30 min), respetando `Retry-After` si llegara.
-- Error de red → estado `offline`, reintento con backoff; al volver la red, ciclo inmediato.
-- Suspensión detectada (salto del reloj monotónico mayor que 2× el intervalo) → ciclo inmediato al despertar.
-- Ciclos **nunca concurrentes** (un único loop; el refresco manual solo "despierta" el loop mediante `tokio::sync::Notify`).
+| Resultado del ciclo                                   | Fase           | Próximo ciclo                                                             |
+| ----------------------------------------------------- | -------------- | ------------------------------------------------------------------------- |
+| Bien (aunque alguna fuente haya fallado)              | `idle`         | Después del intervalo                                                     |
+| Sin token                                             | `unconfigured` | Cuando se guarde un token                                                 |
+| `401`, o al token le faltan scopes                    | `unauthorized` | Cuando se guarde un token nuevo (no se reintenta solo)                    |
+| `429`                                                 | `rate_limited` | `max(60 s × 2^(n-1), Retry-After)`, con tope de 30 min                    |
+| Sin red o timeout                                     | `offline`      | `30 s × 2^(n-1)`, con tope en el intervalo                                |
+| Otro error que impide reconciliar (p. ej. workspaces) | `error`        | Igual que sin red                                                         |
+| Las credenciales cambiaron mientras corría            | —              | Se descarta sin tocar el tracker y se repite enseguida con el token nuevo |
+
+- Cortan el ciclo sin tocar el tracker: `401`, scopes faltantes, `429`, red y timeout (todas las fuentes fallarían igual).
+- Un `403`/`404` en el listado de un repo cuenta como "respondió sin PRs" (repo borrado o sin acceso). Cualquier otro error marca solo esa fuente como fallida: sus PRs quedan como estaban.
+- La espera se hace en tramos de 30 s contra la hora del sistema: después de una suspensión, el ciclo atrasado corre apenas la PC despierta.
+- Los logs solo muestran conteos y códigos de error: nunca títulos, nombres de repos ni el token.
 
 ### Reglas de las tarjetas (dominio)
 
@@ -253,60 +262,32 @@ La reaparición compara contra el `updated_on` que tenía el PR al quitarlo, que
 
 **Comandos** (todos validan su entrada en Rust):
 
-| Comando                                   | Ventana          | Descripción                                                                                                                                  |
-| ----------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_snapshot`                            | widget           | Snapshot actual (cards + estado de sync)                                                                                                     |
-| `refresh_now`                             | widget, settings | Despierta el poller                                                                                                                          |
-| `set_collapsed(key, collapsed)`           | widget           | Persiste colapso                                                                                                                             |
-| `remove_pr(key)`                          | widget           | Oculta/elimina (la confirmación es UI)                                                                                                       |
-| `open_pr(key)`                            | widget           | Abre en el navegador la URL **guardada en Rust** (nunca una URL enviada por el frontend); se valida que empiece con `https://bitbucket.org/` |
-| `report_content_height(px)`               | widget           | Rust ajusta y recorta el alto de la ventana                                                                                                  |
-| `open_settings`                           | widget           | Crea/enfoca la ventana settings                                                                                                              |
-| `get_settings` / `update_settings(patch)` | settings         | Config no secreta                                                                                                                            |
-| `get_account`                             | settings         | `{ configured, displayName, tokenExpiresOn? }` (nunca el token)                                                                              |
-| `save_credentials(token, expiresOn?)`     | settings         | Valida con `GET /2.0/user` antes de guardar en el llavero                                                                                    |
-| `clear_credentials`                       | settings         | Borra el token del llavero y el estado                                                                                                       |
-| `list_workspaces`                         | settings         | Para el selector                                                                                                                             |
-| `search_repositories(ws, query, page)`    | settings         | `role=member` + `q=name~"..."`                                                                                                               |
+| Comando                                   | Ventana          | Descripción                                                                                                                                                            |
+| ----------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_snapshot`                            | widget, settings | Snapshot actual (cards + estado de sync)                                                                                                                               |
+| `refresh_now`                             | widget, settings | Despierta el poller                                                                                                                                                    |
+| `set_collapsed(key, collapsed)`           | widget           | Persiste colapso                                                                                                                                                       |
+| `remove_pr(key)`                          | widget           | Oculta/elimina (la confirmación es UI)                                                                                                                                 |
+| `open_pr(key)`                            | widget           | Abre en el navegador la URL **guardada en Rust** (nunca una URL enviada por el frontend); se valida el host parseado (`https`, `bitbucket.org`, sin usuario ni puerto) |
+| `report_content_height(px)` _(Hito 6)_    | widget           | Rust ajusta y recorta el alto de la ventana                                                                                                                            |
+| `open_settings`                           | widget           | Crea/enfoca la ventana settings                                                                                                                                        |
+| `get_settings` / `update_settings(patch)` | settings         | Config no secreta                                                                                                                                                      |
+| `get_account`                             | settings         | `{ configured, displayName, tokenExpiresOn? }` (nunca el token)                                                                                                        |
+| `save_credentials(token, expiresOn?)`     | settings         | Valida con `GET /2.0/user` antes de guardar en el llavero                                                                                                              |
+| `clear_credentials`                       | settings         | Borra el token del llavero y el estado                                                                                                                                 |
+| `list_workspaces`                         | settings         | Para el selector                                                                                                                                                       |
+| `search_repositories(ws, query, page)`    | settings         | `role=member` + `q=name~"..."`                                                                                                                                         |
 
-**Eventos**: `snapshot://updated` (payload `Snapshot`), `settings://updated`.
+Cada comando necesita su permiso `allow-<comando>` en la capability de la ventana (`src-tauri/capabilities/widget.json` y `settings.json`): el widget no puede invocar los de credenciales ni los de configuración. `get_layer_mode` y `set_layer_mode` están en las dos (el selector se muda a configuración en el Hito 7).
 
-**Tipos compartidos** generados desde Rust con **`ts-rs`** a `src/ipc/bindings/` (evita desalineación de tipos entre front y back).
+**Eventos**: `snapshot://updated` (payload `Snapshot`), `settings://updated` (payload `SettingsView`).
 
-```ts
-// forma orientativa del DTO (el definitivo lo generará ts-rs)
-type Snapshot = {
-  cards: PrCard[];
-  sync: {
-    phase:
-      'unconfigured' | 'syncing' | 'idle' | 'offline' | 'rate_limited' | 'unauthorized' | 'error';
-    lastSyncAt: string | null;
-    nextSyncAt: string | null;
-    message: string | null;
-  };
-  tokenExpiresInDays: number | null;
-};
-type PrCard = {
-  key: string;
-  id: number;
-  repoFullName: string;
-  title: string;
-  authorName: string;
-  authorInitials: string;
-  roles: ('author' | 'reviewer')[];
-  sourceBranch: string;
-  destinationBranch: string;
-  draft: boolean;
-  state: 'OPEN' | 'DECLINED' | 'SUPERSEDED';
-  approvals: { approved: number; reviewers: number };
-  changesRequestedBy: string[];
-  build: 'SUCCESSFUL' | 'FAILED' | 'INPROGRESS' | 'STOPPED' | 'NONE';
-  commentCount: number;
-  taskCount: number;
-  updatedOn: string;
-  collapsed: boolean;
-};
-```
+**Tipos compartidos** generados desde Rust con **`ts-rs`** a `src/ipc/bindings/` (evita desalineación de tipos entre front y back):
+
+- Se regeneran al correr `cargo test` (`TS_RS_EXPORT_DIR` en `src-tauri/.cargo/config.toml`) y se commitean; la CI falla si quedaron desactualizados.
+- No se editan a mano (ESLint y Prettier los ignoran).
+- Los ids de PR se exportan como `number` (`#[ts(type = "number")]`): son chicos y un `bigint` no se puede serializar a JSON.
+- Las fechas llegan como texto ISO 8601 (`chrono` serializa así).
 
 ### Persistencia
 
