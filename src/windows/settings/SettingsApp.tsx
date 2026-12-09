@@ -101,9 +101,18 @@ type CredentialsSectionProps = {
   onAccountChange: (account: AccountInfo) => void;
 };
 
+/** Permisos que necesita el token (ver docs/arquitectura.md, "Scopes mínimos"). */
+const TOKEN_SCOPES = [
+  'read:user:bitbucket',
+  'read:workspace:bitbucket',
+  'read:repository:bitbucket',
+  'read:pullrequest:bitbucket',
+] as const;
+
 function CredentialsSection({ account, onAccountChange }: CredentialsSectionProps) {
   const tokenId = useId();
   const expiresId = useId();
+  const scopesId = useId();
   const [token, setToken] = useState('');
   const [expiresOn, setExpiresOn] = useState('');
   const [pending, setPending] = useState(false);
@@ -164,8 +173,20 @@ function CredentialsSection({ account, onAccountChange }: CredentialsSectionProp
             autoComplete="off"
             spellCheck={false}
             value={token}
+            aria-describedby={scopesId}
             onChange={(event) => setToken(event.target.value)}
           />
+          <div id={scopesId} className="field__hint">
+            Se crea en la cuenta de Atlassian: Security → “Create API token with scopes”, app
+            Bitbucket. Dale estos 4 permisos (todos de solo lectura):
+            <ul className="scopes">
+              {TOKEN_SCOPES.map((scope) => (
+                <li key={scope}>
+                  <code>{scope}</code>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
         <div className="field">
           <label htmlFor={expiresId}>Vencimiento (opcional)</label>

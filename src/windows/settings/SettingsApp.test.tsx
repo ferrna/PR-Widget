@@ -193,4 +193,27 @@ describe('SettingsApp (provisoria)', () => {
       },
     ]);
   });
+
+  it('indica los 4 permisos que necesita el token', async () => {
+    mockIPC(
+      (cmd) => {
+        if (cmd === 'get_account') return UNCONFIGURED;
+        if (cmd === 'get_settings') return settingsView();
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+    render(<SettingsApp />);
+
+    const input = await screen.findByLabelText('API token (scopes de solo lectura)');
+    const hint = document.getElementById(input.getAttribute('aria-describedby') ?? '');
+    expect(hint).not.toBeNull();
+    const scopes = Array.from(hint?.querySelectorAll('code') ?? [], (code) => code.textContent);
+    expect(scopes).toEqual([
+      'read:user:bitbucket',
+      'read:workspace:bitbucket',
+      'read:repository:bitbucket',
+      'read:pullrequest:bitbucket',
+    ]);
+  });
 });

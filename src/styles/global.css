@@ -478,6 +478,21 @@ body {
   margin-bottom: 8px;
 }
 
+.field__hint {
+  color: var(--fg-muted);
+}
+
+.scopes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.scopes code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.95em;
+  user-select: all;
+}
+
 .field__input {
   padding: 6px 8px;
   font: inherit;
