@@ -35,6 +35,8 @@ const MAX_BODY_BYTES: usize = 5 * 1024 * 1024;
 const MAX_CACHED_BODY_BYTES: usize = 1024 * 1024;
 /// Entradas del caché ETag; al llenarse se vacía.
 const MAX_CACHE_ENTRIES: usize = 256;
+/// Bytes totales del caché ETag; al superarse se vacía.
+const MAX_CACHE_TOTAL_BYTES: usize = 16 * 1024 * 1024;
 /// Largo máximo de un mensaje de error de la API que se muestra al usuario.
 const MAX_API_MESSAGE_CHARS: usize = 300;
 
@@ -219,7 +221,11 @@ impl BitbucketClient {
         let mut cache = self.lock_cache();
         match etag {
             Some(etag) if body.len() <= MAX_CACHED_BODY_BYTES => {
-                if cache.len() >= MAX_CACHE_ENTRIES && !cache.contains_key(&key) {
+                cache.remove(&key);
+                let cached_bytes: usize = cache.values().map(|cached| cached.body.len()).sum();
+                if cache.len() >= MAX_CACHE_ENTRIES
+                    || cached_bytes + body.len() > MAX_CACHE_TOTAL_BYTES
+                {
                     cache.clear();
                 }
                 cache.insert(
@@ -243,6 +249,14 @@ impl BitbucketClient {
     #[cfg(test)]
     pub(crate) fn cache_len(&self) -> usize {
         self.lock_cache().len()
+    }
+
+    #[cfg(test)]
+    fn cache_bytes(&self) -> usize {
+        self.lock_cache()
+            .values()
+            .map(|cached| cached.body.len())
+            .sum()
     }
 }
 
@@ -663,6 +677,24 @@ mod tests {
         let err = error_for(ResponseTemplate::new(304)).await;
 
         assert!(matches!(err, AppError::UnexpectedStatus(304)));
+    }
+
+    #[test]
+    fn el_cache_respeta_el_tope_de_bytes() {
+        let client = BitbucketClient::new(&token()).unwrap();
+        let etag = HeaderValue::from_static("\"v1\"");
+        let body: Arc<[u8]> = Arc::from(vec![0_u8; MAX_CACHED_BODY_BYTES]);
+        let entries = MAX_CACHE_TOTAL_BYTES / MAX_CACHED_BODY_BYTES + 5;
+
+        for i in 0..entries {
+            client.store_in_cache(format!("https://x/{i}"), Some(&etag), &body);
+            assert!(client.cache_bytes() <= MAX_CACHE_TOTAL_BYTES);
+        }
+        // Reemplazar una entrada existente no duplica sus bytes.
+        client.store_in_cache(format!("https://x/{}", entries - 1), Some(&etag), &body);
+
+        assert!(client.cache_bytes() <= MAX_CACHE_TOTAL_BYTES);
+        assert!(client.cache_len() >= 1);
     }
 
     #[tokio::test]
