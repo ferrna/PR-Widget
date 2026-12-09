@@ -1,100 +1,58 @@
 {
-  "tarea": "hito 2: núcleo Rust (error, credentials, settings, bitbucket)",
+  "tarea": "hito 3: tracker (modelo, reconcile, view, store)",
   "modo": "completo",
   "fases": {
     "revision": {
       "estado": "completada",
       "archivos_leidos": [
         "docs/arquitectura.md",
-        "plans/estructura-arquitectura-revision.md (gaps heredados)",
-        "src-tauri/Cargo.toml",
+        "plans/estructura-arquitectura-revision.md (R6, R7, R12, G4)",
+        "plans/hito2-nucleo-rust-bughunt.md",
+        "src-tauri/src/bitbucket/models.rs",
+        "src-tauri/src/bitbucket/endpoints.rs",
+        "src-tauri/src/bitbucket/client.rs",
+        "src-tauri/src/settings.rs",
         "src-tauri/src/error.rs",
-        "src-tauri/src/window.rs",
-        "src-tauri/src/commands.rs",
         "src-tauri/src/lib.rs",
-        "src-tauri/src/main.rs",
-        "src-tauri/build.rs",
-        "src-tauri/capabilities/widget.json",
-        "src-tauri/tauri.conf.json",
-        "src/ipc/types.ts",
-        "src/ipc/commands.ts",
-        ".gitignore",
-        "src-tauri/.gitignore",
-        ".github/workflows/ci.yml",
-        "crate keyring-4.2.0/src/lib.rs, v1.rs",
-        "crate keyring-core-1.1.0/src/error.rs",
-        "crate reqwest-0.13.5 (Cargo.toml features, client.rs, response.rs)",
-        "crate tauri-2.13.0/src/path/desktop.rs",
-        "crate http-1.6.0/src/header/value.rs"
+        "src-tauri/Cargo.toml",
+        "src/windows/widget/WidgetApp.tsx"
       ],
-      "total_archivos_leidos": 21,
-      "validaciones": "spike local keyring+reqwest (Windows) y 2 sondas de solo lectura contra la API real",
-      "gaps_encontrados": 24,
-      "gaps_critical_high": 7,
-      "documento": "plans/hito2-nucleo-rust-revision.md"
+      "total_archivos_leidos": 11,
+      "gaps_encontrados": 18,
+      "gaps_critical_high": 4,
+      "documento": "plans/hito3-tracker-revision.md"
     },
     "proxy": {
-      "estado": "completada",
-      "pasos_documentados": 21,
-      "archivos_a_modificar": 15,
-      "archivos_detalle": "6 nuevos (credentials.rs, settings.rs, bitbucket/{mod,models,client,endpoints}.rs), 8 modificados (Cargo.toml, error.rs, window.rs, commands.rs, lib.rs, docs/arquitectura.md, docs/pruebas-manuales.md, README.md), Cargo.lock regenerado",
-      "gaps_cubiertos": "24/24",
-      "codigo_verificado": "worktree descartable: fmt + clippy -D warnings + 60 tests ok (1 ignorado), keyring real ok en Windows",
-      "documento": "plans/hito2-nucleo-rust-proxy.md"
+      "estado": "pendiente",
+      "pasos_documentados": 0,
+      "archivos_a_modificar": 0,
+      "gaps_cubiertos": "0/0",
+      "documento": "plans/hito3-tracker-proxy.md"
     },
     "implementacion": {
-      "estado": "completada",
-      "archivos_modificados": [
-        "src-tauri/Cargo.toml",
-        "src-tauri/Cargo.lock",
-        "src-tauri/src/error.rs",
-        "src-tauri/src/bitbucket/mod.rs",
-        "src-tauri/src/bitbucket/models.rs",
-        "src-tauri/src/bitbucket/client.rs",
-        "src-tauri/src/bitbucket/endpoints.rs",
-        "src-tauri/src/credentials.rs",
-        "src-tauri/src/settings.rs",
-        "src-tauri/src/window.rs",
-        "src-tauri/src/commands.rs",
-        "src-tauri/src/lib.rs",
-        "docs/arquitectura.md",
-        "docs/pruebas-manuales.md",
-        "README.md"
-      ],
-      "total_archivos_modificados": 15,
-      "pasos_ejecutados": "21/21",
-      "verificacion": {
-        "cargo": "fmt ok, clippy -D warnings ok, 60 tests ok + 1 ignorado; keyring_real ok en Windows",
-        "prettier": "ok",
-        "app": "con settings.json {layer: top} arranca topmost=true; sin archivo arranca en fondo y no escribe nada. El clic en la UI no se pudo automatizar con seguridad: W13 queda para el usuario."
-      },
-      "compilacion_verificada": true
+      "estado": "pendiente",
+      "archivos_modificados": [],
+      "total_archivos_modificados": 0,
+      "pasos_ejecutados": "0/0",
+      "compilacion_verificada": false
     },
     "bug_hunt": {
-      "estado": "completada",
-      "documento": "plans/hito2-nucleo-rust-bughunt.md",
-      "archivos_revisados": 15,
-      "categorias": "lógica, edge cases, seguridad, race conditions, queries, UI, integración",
-      "bugs_encontrados": 11,
+      "estado": "pendiente",
+      "archivos_revisados": 0,
+      "bugs_encontrados": 0,
       "bugs_por_severidad": {
         "critical": 0,
         "high": 0,
-        "medium": 2,
-        "low": 4,
-        "info": 5
+        "medium": 0,
+        "low": 0,
+        "info": 0
       }
     },
     "fix": {
-      "estado": "completada",
-      "bugs_corregidos": 2,
-      "corregidos": [
-        "B1 (settings ilegible no se sobrescribe)",
-        "B2 (tope de 16 MiB del caché ETag)"
-      ],
-      "bugs_documentados_sin_corregir": 9,
-      "sin_corregir_motivo": "B3 y B6 anotados para el Hito 4 (poller), B4 para el Hito 8, B5 se resuelve con single-instance (Hito 5); B7-B11 informativos",
-      "commits_de_fix": 2,
-      "verificacion_final": "fmt ok, clippy -D warnings ok, cargo test 62 ok + 1 ignorado"
+      "estado": "pendiente",
+      "bugs_corregidos": 0,
+      "bugs_documentados_sin_corregir": 0,
+      "commits_de_fix": 0
     }
   }
 }
