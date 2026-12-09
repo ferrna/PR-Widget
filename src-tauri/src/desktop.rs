@@ -16,10 +16,12 @@
 //!
 //! Solo se leen nombres de clase de ventanas, nunca títulos.
 
+// Fuera de Windows solo se usa `watch` (vacío); la lógica queda compilada por los tests.
+#![cfg_attr(not(windows), allow(dead_code))]
+
 use std::time::{Duration, Instant};
 
 /// Cada cuánto se revisa el orden de las ventanas.
-#[cfg_attr(not(windows), allow(dead_code))]
 const TICK: Duration = Duration::from_millis(250);
 /// Tras volver al fondo, no se vuelve a subir antes de este tiempo (evita un vaivén si el
 /// escritorio sigue arriba con otra app en primer plano).
@@ -95,14 +97,12 @@ pub fn step(
 }
 
 /// Clases de ventana del escritorio.
-#[cfg_attr(not(windows), allow(dead_code))]
 fn is_desktop_class(class: &str) -> bool {
     matches!(class, "Progman" | "WorkerW")
 }
 
 /// Clases de la shell que pueden quedar en primer plano durante "Mostrar escritorio"
 /// sin que el usuario haya vuelto a una app.
-#[cfg_attr(not(windows), allow(dead_code))]
 fn is_shell_class(class: &str) -> bool {
     is_desktop_class(class)
         || matches!(
