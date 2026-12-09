@@ -3,6 +3,7 @@
 mod bitbucket;
 mod commands;
 mod credentials;
+mod desktop;
 mod dto;
 mod error;
 mod fs_util;
@@ -76,6 +77,7 @@ pub fn run() {
             // puede quedar arriba aunque tenga `alwaysOnBottom` (tauri#9597).
             window::apply_layer(&widget, layer)?;
 
+            desktop::watch(app.handle().clone());
             tauri::async_runtime::spawn(poller::run(app.handle().clone()));
             Ok(())
         })

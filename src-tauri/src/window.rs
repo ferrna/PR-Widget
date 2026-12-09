@@ -367,18 +367,36 @@ pub fn apply_layer<R: Runtime>(window: &Window<R>, mode: LayerMode) -> AppResult
 /// vuelve a su capa (`Focused(false)` en `lib.rs`).
 pub fn bring_to_front<R: Runtime>(window: &Window<R>) -> AppResult<()> {
     window.show()?;
-    window.set_always_on_bottom(false)?;
+    let layer = window
+        .try_state::<SettingsState>()
+        .map(|settings| settings.layer())
+        .unwrap_or_default();
+    raise_while_focused(window, layer)?;
     window.set_focus()?;
     Ok(())
 }
 
-/// Al recibir el foco (clic en el widget) en modo Fondo, lo levanta: mientras la ventana
+/// Al recibir el foco (clic en el widget) en modo Fondo, lo sube: mientras la ventana
 /// está "siempre detrás", Windows la mantiene abajo aunque tenga el foco. Al perderlo
-/// vuelve a su capa.
+/// vuelve a su capa. En modo Encima ya está arriba.
 pub fn raise_while_focused<R: Runtime>(window: &Window<R>, mode: LayerMode) -> AppResult<()> {
     if mode == LayerMode::Bottom {
-        window.set_always_on_bottom(false)?;
+        raise_above_normal(window)?;
     }
+    Ok(())
+}
+
+/// Pone el widget arriba de las ventanas normales sin robar el foco. Solo para el modo
+/// Fondo: deja "siempre encima" apagado.
+///
+/// Quitar "siempre detrás" no alcanza: en Windows, tao llama a
+/// `SetWindowPos(HWND_NOTOPMOST)`, que no mueve una ventana que ya no está "siempre
+/// encima". Activar "siempre encima" la sube arriba de todo, y desactivarlo
+/// (`HWND_NOTOPMOST`) la deja arriba de las ventanas normales.
+pub fn raise_above_normal<R: Runtime>(window: &Window<R>) -> AppResult<()> {
+    window.set_always_on_bottom(false)?;
+    window.set_always_on_top(true)?;
+    window.set_always_on_top(false)?;
     Ok(())
 }
 

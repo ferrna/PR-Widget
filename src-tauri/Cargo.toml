@@ -45,6 +45,14 @@ tauri-plugin-notification = "2.8"
 # Una sola instancia: abrir la app de nuevo trae el widget al frente.
 tauri-plugin-single-instance = "2.5"
 
+# Orden de las ventanas para "Mostrar escritorio" (`desktop.rs`). Ya es dependencia de
+# Tauri: no suma otra versión.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
 wiremock = "0.6"
