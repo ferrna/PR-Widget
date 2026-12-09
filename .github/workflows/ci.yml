@@ -35,6 +35,9 @@ jobs:
         # y macos-14 se retiró en octubre de 2026.
         platform: [windows-latest, macos-15]
     runs-on: ${{ matrix.platform }}
+    # macOS está en beta y GitHub a veces no le asigna runner: su job no bloquea la CI.
+    # Windows sigue siendo obligatorio.
+    continue-on-error: ${{ startsWith(matrix.platform, 'macos') }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
