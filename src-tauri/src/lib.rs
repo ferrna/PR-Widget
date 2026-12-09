@@ -2,17 +2,30 @@
 
 mod commands;
 mod error;
+mod settings;
 mod window;
 
-use tauri::{Manager, WindowEvent};
+// El cliente de Bitbucket y el llavero se conectan a comandos y al poller en el Hito 4;
+// hasta entonces solo los usan sus tests. Quitar estos `allow` en ese hito.
+#[allow(dead_code)]
+mod bitbucket;
+#[allow(dead_code)]
+mod credentials;
 
-use crate::window::{LayerState, WIDGET_LABEL};
+use tauri::{Manager, Runtime, WindowEvent};
+
+use crate::settings::{SETTINGS_FILE, SettingsState};
+use crate::window::{LayerMode, WIDGET_LABEL};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(LayerState::default())
         .setup(|app| {
+            let settings_path = app.path().app_config_dir()?.join(SETTINGS_FILE);
+            let settings = SettingsState::load(settings_path);
+            let layer = settings.layer();
+            app.manage(settings);
+
             let widget = window::widget_window(app.handle())?;
             // Si no se puede ubicar, se muestra igual donde la deje el sistema en vez de
             // cerrar la app sin ventana.
@@ -22,7 +35,7 @@ pub fn run() {
             widget.show()?;
             // Se aplica después de mostrarla: en Windows, una ventana recién mostrada
             // puede quedar arriba aunque tenga `alwaysOnBottom` (tauri#9597).
-            window::apply_layer(&widget, app.state::<LayerState>().get())?;
+            window::apply_layer(&widget, layer)?;
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -37,9 +50,7 @@ pub fn run() {
                     Ok(())
                 }
                 // Al perder el foco se reafirma la capa (tauri#9597).
-                WindowEvent::Focused(false) => {
-                    window::apply_layer(window, window.state::<LayerState>().get())
-                }
+                WindowEvent::Focused(false) => window::apply_layer(window, saved_layer(window)),
                 // Cambio de resolución, de escala o de monitor: se recalcula la esquina con
                 // el tamaño nuevo que trae el evento (`outer_size()` puede estar desactualizado).
                 WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
@@ -57,4 +68,13 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar PR Widget");
+}
+
+/// Capa guardada en la configuración. Los eventos de ventana pueden llegar antes de que
+/// `setup` registre la configuración: en ese caso, la capa por defecto.
+fn saved_layer<R: Runtime>(manager: &impl Manager<R>) -> LayerMode {
+    manager
+        .try_state::<SettingsState>()
+        .map(|settings| settings.layer())
+        .unwrap_or_default()
 }

@@ -1,8 +1,6 @@
 //! Ventana del widget: posición fija en la esquina superior derecha del monitor
 //! principal y capa (detrás de todas las ventanas o siempre encima).
 
-use std::sync::{Mutex, PoisonError};
-
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, PhysicalPosition, PhysicalSize, Runtime, Webview, Window};
 
@@ -14,7 +12,8 @@ pub const WIDGET_LABEL: &str = "widget";
 /// Margen entre la ventana y los bordes del área de trabajo, en píxeles lógicos.
 const MARGIN_LOGICAL: f64 = 12.0;
 
-/// Capa de la ventana. Debe coincidir con `LayerMode` en `src/ipc/types.ts`.
+/// Capa de la ventana. Se guarda en la configuración (`settings.rs`). Debe coincidir con
+/// `LayerMode` en `src/ipc/types.ts`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LayerMode {
@@ -23,25 +22,6 @@ pub enum LayerMode {
     Bottom,
     /// Siempre encima de las demás ventanas.
     Top,
-}
-
-/// Capa actual, compartida entre comandos y eventos de ventana.
-///
-/// En el Hito 1 vive solo en memoria (arranca en `Bottom`); se persiste en la
-/// configuración a partir del Hito 2.
-#[derive(Debug, Default)]
-pub struct LayerState(Mutex<LayerMode>);
-
-impl LayerState {
-    /// Capa actual.
-    pub fn get(&self) -> LayerMode {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Guarda la capa actual.
-    pub fn set(&self, mode: LayerMode) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = mode;
-    }
 }
 
 /// Posición (esquina superior izquierda de la ventana) para que quede pegada arriba a
@@ -181,15 +161,5 @@ mod tests {
             LayerMode::Top
         );
         assert!(serde_json::from_str::<LayerMode>("\"encima\"").is_err());
-    }
-
-    #[test]
-    fn layer_state_arranca_en_bottom_y_guarda_cambios() {
-        let state = LayerState::default();
-        assert_eq!(state.get(), LayerMode::Bottom);
-
-        state.set(LayerMode::Top);
-
-        assert_eq!(state.get(), LayerMode::Top);
     }
 }

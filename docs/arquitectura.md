@@ -70,6 +70,12 @@
 | `GET .../pullrequests/{id}/statuses`                               | ✅ 200 (paginado)                                                                                           | Builds confirmado.                                                                                                                                 |
 | `If-None-Match` con el `ETag` previo                               | ✅ **304 sin cuerpo**                                                                                       | El cliente cachea por URL y reenvía el ETag. Si el 304 consume cuota: no medible (no hay cabeceras).                                               |
 | Token de Atlassian sin scopes de Bitbucket                         | 401 con `error.message` explicativo                                                                         | La app muestra `error.message`.                                                                                                                    |
+| `pagelen=100` en listados de PRs (Hito 2)                          | ❌ **400 "Invalid pagelen"**; 50 funciona                                                                   | PRs con `pagelen=50`; repos y statuses con 100.                                                                                                    |
+| BBQL con `\"` dentro de un literal (Hito 2)                        | ✅ 200                                                                                                      | El texto de búsqueda se escapa (`\` y `"`).                                                                                                        |
+| `GET /user/workspaces` con `fields` de nombre (Hito 2)             | Sin `name`                                                                                                  | El selector muestra el slug del workspace.                                                                                                         |
+| Sin cabecera `Authorization` (Hito 2)                              | 401 con cuerpo vacío                                                                                        | Mensaje por defecto cuando no hay `error.message`.                                                                                                 |
+| `fields` explícitos sin `+` en listados de PRs (Hito 2)            | ✅ Devuelve `participants`                                                                                  | Lista de campos mínima.                                                                                                                            |
+| `destination.repository.full_name` (Hito 2)                        | Siempre `"{workspace}/{slug}"`                                                                              | De ahí salen workspace y slug para el detalle y los builds.                                                                                        |
 
 ## Arquitectura propuesta
 
@@ -162,10 +168,10 @@ pr-widget/
 │     ├─ tray.rs              # icono de bandeja/menú
 │     ├─ poller.rs            # loop de sincronización, backoff, refresco manual
 │     ├─ bitbucket/
-│     │  ├─ mod.rs
-│     │  ├─ client.rs         # reqwest, auth, paginación segura, mapeo de errores
-│     │  ├─ endpoints.rs      # user, workspaces, repos, PRs, detalle, statuses
-│     │  └─ models.rs         # structs serde (subset de la API)
+│     │  ├─ mod.rs            # validación de slugs y uuids antes de armar URLs
+│     │  ├─ client.rs         # reqwest + rustls, Bearer, paginación segura, ETag, límites, errores
+│     │  ├─ endpoints.rs      # user + scopes, workspaces, repos, PRs, detalle, statuses
+│     │  └─ models.rs         # structs serde (subset de la API, enums con `Unknown`)
 │     └─ tracker/
 │        ├─ mod.rs
 │        ├─ model.rs          # TrackedPr, HiddenInfo, TrackerState (versionado)
@@ -295,13 +301,13 @@ type PrCard = {
 
 ### Persistencia
 
-| Dato                                                                              | Dónde                                                          | Formato                                              |
-| --------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------- |
-| Token                                                                             | Llavero del SO (`keyring`), servicio = identificador de la app | Secreto                                              |
-| Configuración (repos, intervalo, capa, autostart, fecha de vencimiento del token) | `settings.json` en el directorio de config de la app           | JSON con `version`                                   |
-| Estado del tracker (colapsados, ocultos, rechazados, cache `updated_on`)          | `tracker.json` en el directorio de datos de la app             | JSON con `version`, escritura atómica (tmp + rename) |
+| Dato                                                                                      | Dónde                                                          | Formato                                                                                                          |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Token                                                                                     | Llavero del SO (`keyring`), servicio = identificador de la app | Secreto                                                                                                          |
+| Configuración (repos, intervalo, capa, autostart, fecha de vencimiento del token, cuenta) | `settings.json` en el directorio de config de la app           | JSON con `version`, escritura atómica (tmp + rename); si está dañado → `settings.json.bak` y valores por defecto |
+| Estado del tracker (colapsados, ocultos, rechazados, cache `updated_on`)                  | `tracker.json` en el directorio de datos de la app             | JSON con `version`, escritura atómica (tmp + rename)                                                             |
 
-Se usa `tauri-plugin-store` **solo desde Rust** (o serde_json directo); el frontend **no recibe permisos de store**: todo cambio pasa por comandos que validan.
+Se usa `serde_json` directo desde Rust (sin `tauri-plugin-store`); el frontend **no tiene acceso a archivos**: todo cambio pasa por comandos que validan. El token se guarda en el llavero con servicio `io.github.ferrna.prwidget` y cuenta `bitbucket-api-token`.
 
 ### Seguridad (modelo)
 
@@ -331,7 +337,7 @@ Repo **público** recomendado: GitHub Actions es gratis e ilimitado en repos pú
 
 ### Calidad y tests
 
-- Rust: `cargo fmt`, `cargo clippy -D warnings`, `cargo test`. Tests unitarios de `tracker::reconcile` (todas las filas de la tabla de reglas), `bitbucket::client` contra servidor HTTP simulado (`wiremock`): paginación, validación de host en `next`, mapeo 401/403/404/429, y `settings` (validación).
+- Rust: `cargo fmt`, `cargo clippy -D warnings`, `cargo test`. Tests unitarios de `tracker::reconcile` (todas las filas de la tabla de reglas), `bitbucket::client` contra servidor HTTP simulado (`wiremock`): paginación, validación de host en `next`, mapeo 401/403/404/429, y `settings` (validación). El test contra el llavero real está marcado `#[ignore]` (en CI no hay llavero utilizable) y se corre a mano: `cargo test -- --ignored keyring_real`.
 - Frontend: ESLint + Prettier + `tsc --noEmit`; Vitest + Testing Library con `mockIPC` para `PrCard`, `ConfirmRemoveDialog` (foco, Esc, confirmar/cancelar), `RepoSelector` (estimación de cuota).
 - CI en Windows y macOS en cada push/PR.
 - Checklist manual por SO al cerrar cada hito de UI/ventana (capa, Win+D, Spaces, multi-monitor, escalado 125/150 %).
