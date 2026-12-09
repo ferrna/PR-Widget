@@ -9,17 +9,17 @@
 //! - **Tu PR se mergeó / se rechazó**: soy el autor.
 //!
 //! El primer ciclo de cada ejecución (y el primero después de cambiar de cuenta) no avisa:
-//! el poller no pasa una referencia de tiempo (`since`). Un PR "nuevo" solo se avisa si
-//! se actualizó después del ciclo exitoso anterior: así no avisan los PRs viejos que
-//! aparecen al seguir un repo o cuando una fuente que fallaba vuelve a responder.
+//! el poller no llama a [`plan`]. Un PR "nuevo" solo se avisa si su repo ya se había
+//! listado bien en el ciclo exitoso anterior: así no avisan los PRs viejos que aparecen al
+//! seguir un repo o cuando una fuente que fallaba vuelve a responder. No depende de los
+//! relojes ni de si Bitbucket actualiza `updated_on` al agregar un revisor.
 //!
 //! El clic en un aviso abre el PR con la URL **guardada en Rust** (la misma validación
 //! que `open_pr`): el aviso solo lleva un número que se busca en [`NotifyState`].
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use chrono::{DateTime, TimeDelta, Utc};
 use tauri::{AppHandle, Manager, Runtime};
 use tauri_plugin_notification::NotificationExt;
 
@@ -28,8 +28,6 @@ use crate::settings::NotificationPrefs;
 use crate::tracker::model::{PrKey, TrackerEvent};
 use crate::window;
 
-/// Margen por desfase entre el reloj local y el de Bitbucket.
-const CLOCK_MARGIN: TimeDelta = TimeDelta::minutes(5);
 /// Con más avisos que esto en un ciclo, se muestra uno solo con el resumen.
 const MAX_INDIVIDUAL: usize = 3;
 /// Largo máximo del título de un PR dentro de un aviso.
@@ -70,20 +68,19 @@ pub struct Notice {
 
 /// Decide qué avisar a partir de los eventos de un ciclo.
 ///
-/// `since` es el inicio del ciclo exitoso anterior: un PR nuevo solo se avisa si se
-/// actualizó después (con un margen por desfase de relojes).
+/// `covered_before`: repos seguidos que se listaron bien en el ciclo exitoso anterior. Un
+/// PR nuevo de un repo que no está ahí no se avisa (no se sabe si es nuevo).
 pub fn plan(
     events: &[TrackerEvent],
     prefs: &NotificationPrefs,
-    since: DateTime<Utc>,
+    covered_before: &HashSet<String>,
 ) -> Vec<Notice> {
     if !prefs.enabled {
         return Vec::new();
     }
-    let threshold = since - CLOCK_MARGIN;
     let notices: Vec<(NoticeKind, Notice)> = events
         .iter()
-        .filter_map(|event| notice_for(event, threshold))
+        .filter_map(|event| notice_for(event, covered_before))
         .filter(|(kind, _)| allowed(prefs, *kind))
         .collect();
     if notices.len() <= MAX_INDIVIDUAL {
@@ -100,7 +97,10 @@ fn allowed(prefs: &NotificationPrefs, kind: NoticeKind) -> bool {
     }
 }
 
-fn notice_for(event: &TrackerEvent, threshold: DateTime<Utc>) -> Option<(NoticeKind, Notice)> {
+fn notice_for(
+    event: &TrackerEvent,
+    covered_before: &HashSet<String>,
+) -> Option<(NoticeKind, Notice)> {
     match event {
         TrackerEvent::Added {
             key,
@@ -109,8 +109,8 @@ fn notice_for(event: &TrackerEvent, threshold: DateTime<Utc>) -> Option<(NoticeK
             is_author: false,
             is_reviewer: true,
             draft: false,
-            updated_on,
-        } if *updated_on >= threshold => Some(review(
+            repo_uuid,
+        } if covered_before.contains(repo_uuid) => Some(review(
             key,
             "Nuevo PR para revisar",
             format!("{repo_full_name}: {}", short(title)),
@@ -206,12 +206,14 @@ fn with_names(title: &str, by: &[String]) -> String {
     }
 }
 
-/// Recorta el título a [`MAX_TITLE_CHARS`] caracteres (no bytes).
+/// Recorta el título a [`MAX_TITLE_CHARS`] caracteres (no bytes) y cambia los caracteres
+/// de control (saltos de línea, tabs) por espacios.
 fn short(title: &str) -> String {
+    let clean = title.chars().map(|c| if c.is_control() { ' ' } else { c });
     if title.chars().count() <= MAX_TITLE_CHARS {
-        return title.to_owned();
+        return clean.collect();
     }
-    let mut cut: String = title.chars().take(MAX_TITLE_CHARS - 1).collect();
+    let mut cut: String = clean.take(MAX_TITLE_CHARS - 1).collect();
     cut.push('…');
     cut
 }
@@ -327,15 +329,19 @@ fn show_widget<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tracker::model::test_support::at;
 
+    const REPO: &str = "{00000000-0000-4000-8000-0000000000a1}";
     const KEY: &str = "{00000000-0000-4000-8000-0000000000a1}#1";
+
+    fn covered() -> HashSet<String> {
+        HashSet::from([REPO.to_owned()])
+    }
 
     fn prefs() -> NotificationPrefs {
         NotificationPrefs::default()
     }
 
-    fn added(is_author: bool, is_reviewer: bool, draft: bool, updated: i64) -> TrackerEvent {
+    fn added(is_author: bool, is_reviewer: bool, draft: bool) -> TrackerEvent {
         TrackerEvent::Added {
             key: KEY.into(),
             title: "Agrega login".into(),
@@ -343,7 +349,7 @@ mod tests {
             is_author,
             is_reviewer,
             draft,
-            updated_on: at(updated),
+            repo_uuid: REPO.into(),
         }
     }
 
@@ -359,7 +365,7 @@ mod tests {
 
     #[test]
     fn avisa_un_pr_nuevo_para_revisar() {
-        let notices = plan(&[added(false, true, false, 10)], &prefs(), at(10));
+        let notices = plan(&[added(false, true, false)], &prefs(), &covered());
 
         assert_eq!(
             notices,
@@ -372,23 +378,30 @@ mod tests {
     }
 
     #[test]
-    fn no_avisa_pr_propio_borrador_ni_viejo() {
+    fn no_avisa_pr_propio_ni_borrador() {
         let events = [
-            added(true, false, false, 10),
-            added(true, true, false, 10),
-            added(false, true, true, 10),
-            // Actualizado antes del ciclo anterior (fuera del margen de 5 min).
-            added(false, true, false, 0),
+            added(true, false, false),
+            added(true, true, false),
+            added(false, true, true),
         ];
 
-        assert!(plan(&events, &prefs(), at(10)).is_empty());
+        assert!(plan(&events, &prefs(), &covered()).is_empty());
     }
 
     #[test]
-    fn el_margen_cubre_el_desfase_de_relojes() {
+    fn no_avisa_pr_nuevo_de_un_repo_que_no_se_listaba_antes() {
+        // Repo recién seguido, o que fallaba en el ciclo anterior.
+        assert!(plan(&[added(false, true, false)], &prefs(), &HashSet::new()).is_empty());
+    }
+
+    #[test]
+    fn limpia_caracteres_de_control() {
         assert_eq!(
-            plan(&[added(false, true, false, 6)], &prefs(), at(10)).len(),
-            1
+            short(
+                "Agrega
+login	(v2)"
+            ),
+            "Agrega login (v2)"
         );
     }
 
@@ -402,16 +415,16 @@ mod tests {
             is_reviewer: true,
         };
 
-        let notices = plan(&[event], &prefs(), at(0));
+        let notices = plan(&[event], &prefs(), &covered());
 
         assert_eq!(notices[0].title, "PR listo para revisar");
     }
 
     #[test]
     fn pedido_de_cambios_solo_si_soy_el_autor() {
-        assert!(plan(&[changes(false)], &prefs(), at(0)).is_empty());
+        assert!(plan(&[changes(false)], &prefs(), &covered()).is_empty());
 
-        let notices = plan(&[changes(true)], &prefs(), at(0));
+        let notices = plan(&[changes(true)], &prefs(), &covered());
 
         assert_eq!(
             notices,
@@ -434,11 +447,11 @@ mod tests {
         };
 
         assert_eq!(
-            plan(&[reappeared(true)], &prefs(), at(0))[0].title,
+            plan(&[reappeared(true)], &prefs(), &covered())[0].title,
             "Piden cambios en tu PR"
         );
         assert_eq!(
-            plan(&[reappeared(false)], &prefs(), at(0))[0].title,
+            plan(&[reappeared(false)], &prefs(), &covered())[0].title,
             "Volvió un PR que habías quitado"
         );
     }
@@ -456,8 +469,8 @@ mod tests {
             is_author: true,
         };
 
-        assert!(plan(&[merged(false)], &prefs(), at(0)).is_empty());
-        let notices = plan(&[merged(true), declined], &prefs(), at(0));
+        assert!(plan(&[merged(false)], &prefs(), &covered()).is_empty());
+        let notices = plan(&[merged(true), declined], &prefs(), &covered());
 
         assert_eq!(notices[0].title, "Tu PR se mergeó");
         assert_eq!(notices[0].target, ClickTarget::Widget);
@@ -472,12 +485,12 @@ mod tests {
             TrackerEvent::Removed { key: KEY.into() },
         ];
 
-        assert!(plan(&events, &prefs(), at(0)).is_empty());
+        assert!(plan(&events, &prefs(), &covered()).is_empty());
     }
 
     #[test]
     fn respeta_los_interruptores() {
-        let events = [added(false, true, false, 10), changes(true)];
+        let events = [added(false, true, false), changes(true)];
         let off = NotificationPrefs {
             enabled: false,
             ..prefs()
@@ -487,18 +500,18 @@ mod tests {
             ..prefs()
         };
 
-        assert!(plan(&events, &off, at(10)).is_empty());
-        let notices = plan(&events, &no_review, at(10));
+        assert!(plan(&events, &off, &covered()).is_empty());
+        let notices = plan(&events, &no_review, &covered());
         assert_eq!(notices.len(), 1);
         assert_eq!(notices[0].title, "Piden cambios en tu PR");
     }
 
     #[test]
     fn hasta_tres_avisos_van_por_separado_y_mas_se_resumen() {
-        let three = vec![added(false, true, false, 10); 3];
-        assert_eq!(plan(&three, &prefs(), at(10)).len(), 3);
+        let three = vec![added(false, true, false); 3];
+        assert_eq!(plan(&three, &prefs(), &covered()).len(), 3);
 
-        let mut five = vec![added(false, true, false, 10); 3];
+        let mut five = vec![added(false, true, false); 3];
         five.push(changes(true));
         five.push(TrackerEvent::Declined {
             key: KEY.into(),
@@ -507,7 +520,7 @@ mod tests {
         });
 
         assert_eq!(
-            plan(&five, &prefs(), at(10)),
+            plan(&five, &prefs(), &covered()),
             vec![Notice {
                 title: "5 novedades en tus PRs".into(),
                 body: "3 para revisar, 1 con cambios pedidos, 1 cerrado".into(),

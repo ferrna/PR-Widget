@@ -192,9 +192,9 @@ pub enum TrackerEvent {
         is_reviewer: bool,
         /// Si es borrador (todavía no pide revisión).
         draft: bool,
-        /// Última actualización (reloj de Bitbucket): distingue un PR que se acaba de
-        /// asignar de uno viejo que aparece porque se empezó a seguir su repo.
-        updated_on: DateTime<Utc>,
+        /// UUID del repositorio: un PR nuevo solo se avisa si su repo ya se listaba en el
+        /// ciclo anterior (si no, es un PR viejo que aparece por primera vez).
+        repo_uuid: String,
     },
     /// Un PR seguido dejó de ser borrador.
     ReadyForReview {

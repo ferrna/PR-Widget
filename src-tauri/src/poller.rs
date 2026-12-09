@@ -68,9 +68,10 @@ pub struct PollerState {
     wake: Notify,
     status: Mutex<SyncStatus>,
     client: Mutex<ClientSlot>,
-    /// Inicio del último ciclo exitoso y la generación de credenciales con la que corrió:
-    /// es la referencia de las notificaciones (ver [`notify::plan`]).
-    last_success: Mutex<Option<(u64, DateTime<Utc>)>>,
+    /// Repos seguidos que se listaron bien en el último ciclo exitoso, y la generación de
+    /// credenciales con la que corrió: es la referencia de las notificaciones (ver
+    /// [`notify::plan`]).
+    last_success: Mutex<Option<(u64, HashSet<String>)>>,
 }
 
 impl Default for PollerState {
@@ -128,15 +129,16 @@ impl PollerState {
         lock(&self.client).generation == generation
     }
 
-    /// Registra un ciclo exitoso que empezó en `started` y devuelve el inicio del anterior
-    /// **con las mismas credenciales**. `None` en el primer ciclo de la ejecución y en el
-    /// primero después de cambiar de cuenta: esos ciclos no notifican.
-    fn record_success(&self, generation: u64, started: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    /// Registra un ciclo exitoso y los repos que cubrió, y devuelve los del anterior **con
+    /// las mismas credenciales**. `None` en el primer ciclo de la ejecución y en el primero
+    /// después de cambiar de cuenta: esos ciclos no notifican.
+    fn record_success(&self, generation: u64, covered: HashSet<String>) -> Option<HashSet<String>> {
         let mut last = lock(&self.last_success);
         let previous = last
+            .take()
             .filter(|(known, _)| *known == generation)
-            .map(|(_, at)| at);
-        *last = Some((generation, started));
+            .map(|(_, repos)| repos);
+        *last = Some((generation, covered));
         previous
     }
 }
@@ -236,6 +238,9 @@ pub(crate) struct CycleReport {
     pub failed_sources: usize,
     /// Eventos de dominio producidos (alimentan las notificaciones).
     pub events: Vec<TrackerEvent>,
+    /// Repos seguidos cuyo listado respondió (incluidos 403/404, que cuentan como "sin
+    /// PRs").
+    pub covered_repos: HashSet<String>,
 }
 
 /// Un ciclo completo:
@@ -346,6 +351,11 @@ pub(crate) async fn run_cycle(
         sources: workspaces.len() + watched.len(),
         failed_sources,
         events,
+        covered_repos: watched
+            .iter()
+            .map(|repo| repo.uuid.clone())
+            .filter(|uuid| !obs.failed_repos.contains(uuid))
+            .collect(),
     }))
 }
 
@@ -403,7 +413,6 @@ async fn sync_once<R: Runtime>(app: &AppHandle<R>) -> (Outcome, SyncPhase, Optio
             });
             emit_snapshot(app);
             let store = app.state::<TrackerStore>();
-            let started = Utc::now();
             let result = run_cycle(
                 &client,
                 &store,
@@ -413,11 +422,12 @@ async fn sync_once<R: Runtime>(app: &AppHandle<R>) -> (Outcome, SyncPhase, Optio
             )
             .await;
             if let Ok(Some(report)) = &result
-                && let Some(since) = poller.record_success(generation, started)
+                && let Some(covered_before) =
+                    poller.record_success(generation, report.covered_repos.clone())
             {
                 // Preferencias actuales: pueden haber cambiado durante el ciclo.
                 let prefs = app.state::<SettingsState>().current().notifications;
-                notify::deliver(app, notify::plan(&report.events, &prefs, since));
+                notify::deliver(app, notify::plan(&report.events, &prefs, &covered_before));
             }
             result
         }
@@ -926,14 +936,52 @@ mod tests {
     #[test]
     fn el_primer_ciclo_y_el_primero_con_otra_cuenta_no_tienen_referencia() {
         let poller = PollerState::default();
-        let t = |minutes| Utc::now() + chrono::Duration::minutes(minutes);
-        let (first, second, third) = (t(0), t(2), t(4));
+        let repos = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect();
 
-        assert_eq!(poller.record_success(0, first), None);
-        assert_eq!(poller.record_success(0, second), Some(first));
+        assert_eq!(poller.record_success(0, repos(&["a"])), None);
+        assert_eq!(
+            poller.record_success(0, repos(&["a", "b"])),
+            Some(repos(&["a"]))
+        );
         // Credenciales nuevas (otra generación): vuelve a empezar.
-        assert_eq!(poller.record_success(1, third), None);
-        assert_eq!(poller.record_success(1, t(6)), Some(third));
+        assert_eq!(poller.record_success(1, repos(&["c"])), None);
+        assert_eq!(poller.record_success(1, repos(&[])), Some(repos(&["c"])));
+    }
+
+    #[tokio::test]
+    async fn los_repos_cubiertos_excluyen_los_que_fallaron() {
+        let server = MockServer::start().await;
+        mount_workspaces(&server).await;
+        Mock::given(path(format!("/2.0/workspaces/acme/pullrequests/{ME_PATH}")))
+            .respond_with(page(vec![]))
+            .mount(&server)
+            .await;
+        Mock::given(path("/2.0/repositories/acme/web/pullrequests"))
+            .respond_with(ResponseTemplate::new(500))
+            .mount(&server)
+            .await;
+        let (_dir, _path, store) = store();
+        let mut watched = watched_web();
+        watched.push(WatchedRepo {
+            workspace: "acme".into(),
+            slug: "api".into(),
+            uuid: "{00000000-0000-4000-8000-0000000000a2}".into(),
+            full_name: "acme/api".into(),
+        });
+        Mock::given(path("/2.0/repositories/acme/api/pullrequests"))
+            .respond_with(page(vec![]))
+            .mount(&server)
+            .await;
+
+        let report = run_cycle(&client(&server), &store, ME, &watched, || true)
+            .await
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(
+            report.covered_repos,
+            HashSet::from(["{00000000-0000-4000-8000-0000000000a2}".to_owned()])
+        );
     }
 
     #[tokio::test]

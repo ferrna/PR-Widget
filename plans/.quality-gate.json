@@ -61,22 +61,22 @@
       "compilacion_verificada": true
     },
     "bug_hunt": {
-      "estado": "pendiente",
-      "archivos_revisados": 0,
-      "bugs_encontrados": 0,
+      "estado": "completada",
+      "archivos_revisados": 20,
+      "bugs_encontrados": 4,
       "bugs_por_severidad": {
         "critical": 0,
-        "high": 0,
+        "high": 1,
         "medium": 0,
-        "low": 0,
-        "info": 0
+        "low": 1,
+        "info": 2
       }
     },
     "fix": {
-      "estado": "pendiente",
-      "bugs_corregidos": 0,
-      "bugs_documentados_sin_corregir": 0,
-      "commits_de_fix": 0
+      "estado": "completada",
+      "bugs_corregidos": 2,
+      "bugs_documentados_sin_corregir": 2,
+      "commits_de_fix": 1
     }
   }
 }

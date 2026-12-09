@@ -245,7 +245,7 @@ Después de cada ciclo exitoso, `notify::plan` (función pura) decide qué avisa
 | "Piden cambios en tu PR"          | `ChangesRequested`, `Reappeared` | Autor                          |
 | "Tu PR se mergeó / se rechazó"    | `Merged`, `Declined`             | Autor                          |
 
-- **Sin ráfagas:** el primer ciclo de la ejecución y el primero después de cambiar de cuenta no avisan. Un `Added` solo avisa si el PR se actualizó después del inicio del ciclo exitoso anterior (con 5 min de margen por desfase de relojes): así no avisan los PRs viejos que aparecen al seguir un repo o cuando una fuente que fallaba vuelve a responder.
+- **Sin ráfagas:** el primer ciclo de la ejecución y el primero después de cambiar de cuenta no avisan. Un `Added` solo avisa si su repo ya se había listado bien en el ciclo exitoso anterior: así no avisan los PRs viejos que aparecen al seguir un repo o cuando una fuente que fallaba vuelve a responder. No depende de relojes ni de que Bitbucket actualice `updated_on` al agregar un revisor.
 - **Agrupado:** con más de 3 avisos en un ciclo, uno solo: "5 novedades en tus PRs" + desglose.
 - **Preferencias:** interruptor general y uno por tipo (`Settings.notifications`), todos encendidos por defecto.
 - **Clic:** el aviso solo lleva un número; Rust lo resuelve (`NotifyState`, últimos 50) y abre la URL **guardada** del PR con la misma validación que `open_pr`, o trae el widget al frente (resumen, PR mergeado). En Windows el clic se reporta solo mientras el aviso está en pantalla, no desde el centro de notificaciones.

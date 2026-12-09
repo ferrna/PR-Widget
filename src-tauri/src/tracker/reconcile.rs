@@ -301,7 +301,7 @@ fn upsert_open(
             is_author: card.is_author,
             is_reviewer: card.is_reviewer,
             draft: card.draft,
-            updated_on: card.updated_on,
+            repo_uuid: card.repo_uuid.clone(),
         });
         next.prs.insert(key.clone(), card);
         return;
@@ -682,7 +682,7 @@ mod tests {
                 is_author: false,
                 is_reviewer: true,
                 draft: false,
-                updated_on: at(0),
+                repo_uuid: REPO_WEB.into(),
             }]
         );
     }
