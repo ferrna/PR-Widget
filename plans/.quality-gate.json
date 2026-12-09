@@ -32,11 +32,24 @@
       "verificado_en_worktree": "fmt ok, clippy -D warnings ok, cargo test 114 ok + 1 ignorado"
     },
     "implementacion": {
-      "estado": "pendiente",
-      "archivos_modificados": [],
-      "total_archivos_modificados": 0,
-      "pasos_ejecutados": "0/0",
-      "compilacion_verificada": false
+      "estado": "completada",
+      "archivos_modificados": [
+        "src-tauri/src/error.rs",
+        "src-tauri/src/fs_util.rs",
+        "src-tauri/src/settings.rs",
+        "src-tauri/src/bitbucket/mod.rs",
+        "src-tauri/src/bitbucket/models.rs",
+        "src-tauri/src/tracker/mod.rs",
+        "src-tauri/src/tracker/model.rs",
+        "src-tauri/src/tracker/reconcile.rs",
+        "src-tauri/src/tracker/view.rs",
+        "src-tauri/src/tracker/store.rs",
+        "src-tauri/src/lib.rs",
+        "docs/arquitectura.md"
+      ],
+      "total_archivos_modificados": 12,
+      "pasos_ejecutados": "13/13",
+      "compilacion_verificada": true
     },
     "bug_hunt": {
       "estado": "pendiente",

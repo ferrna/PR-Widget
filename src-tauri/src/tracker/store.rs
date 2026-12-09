@@ -1,0 +1,185 @@
+//! `tracker.json` en el directorio de datos de la app: carga tolerante (si está dañado se
+//! respalda en `tracker.json.bak`), escritura atómica y nunca se sobrescribe un archivo
+//! que existía pero no se pudo leer.
+
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use super::model::TrackerState;
+use crate::error::{AppError, AppResult};
+use crate::fs_util::{self, JsonFile};
+
+/// Estado del tracker compartido entre el poller y los comandos.
+#[derive(Debug)]
+pub struct TrackerStore {
+    path: PathBuf,
+    current: Mutex<TrackerState>,
+    /// El archivo existía pero no se pudo leer al iniciar: no se sobrescribe.
+    unreadable: bool,
+}
+
+impl TrackerStore {
+    /// Carga el estado de `path`. Nunca falla: si no existe o está dañado, arranca vacío.
+    pub fn load(path: PathBuf) -> Self {
+        let (current, unreadable) =
+            match fs_util::read_json(&path, "el estado de las tarjetas", TrackerState::validate) {
+                JsonFile::Loaded(state) => (state, false),
+                JsonFile::Missing => (TrackerState::default(), false),
+                JsonFile::Unreadable => (TrackerState::default(), true),
+            };
+        Self {
+            path,
+            current: Mutex::new(current),
+            unreadable,
+        }
+    }
+
+    /// Copia del estado actual.
+    pub fn snapshot(&self) -> TrackerState {
+        self.lock().clone()
+    }
+
+    /// Aplica `change` sobre una copia; si cambió algo, la guarda en disco y recién
+    /// entonces reemplaza el estado en memoria. Si `change` o la escritura fallan, no
+    /// cambia nada. Si no cambió nada, no escribe.
+    pub fn update<R>(
+        &self,
+        change: impl FnOnce(&mut TrackerState) -> AppResult<R>,
+    ) -> AppResult<R> {
+        if self.unreadable {
+            return Err(AppError::StateIo(
+                "no se pudo leer el estado guardado al iniciar; reiniciá la app para no sobrescribirlo"
+                    .to_owned(),
+            ));
+        }
+        let mut current = self.lock();
+        let mut next = current.clone();
+        let result = change(&mut next)?;
+        if next != *current {
+            fs_util::write_json_atomic(&self.path, &next)
+                .map_err(|err| AppError::StateIo(err.to_string()))?;
+            *current = next;
+        }
+        Ok(result)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, TrackerState> {
+        self.current.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+    use crate::tracker::model::test_support::{REPO_WEB, at, state_with, tracked};
+    use crate::tracker::model::{TRACKER_FILE, pr_key};
+
+    fn tracker_path() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data").join(TRACKER_FILE);
+        (dir, path)
+    }
+
+    #[test]
+    fn sin_archivo_arranca_vacio_y_no_lo_crea() {
+        let (_dir, path) = tracker_path();
+
+        let store = TrackerStore::load(path.clone());
+
+        assert_eq!(store.snapshot(), TrackerState::default());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn guarda_y_vuelve_a_cargar() {
+        let (_dir, path) = tracker_path();
+        let store = TrackerStore::load(path.clone());
+        let expected = state_with(vec![tracked(REPO_WEB, 1, 0)]);
+
+        store
+            .update(|state| {
+                *state = expected.clone();
+                Ok(())
+            })
+            .unwrap();
+        store
+            .update(|state| state.set_collapsed(&pr_key(REPO_WEB, 1), true))
+            .unwrap();
+
+        let reloaded = TrackerStore::load(path).snapshot();
+        assert!(reloaded.prs[&pr_key(REPO_WEB, 1)].collapsed);
+        assert_eq!(reloaded.prs.len(), 1);
+    }
+
+    #[test]
+    fn si_no_cambia_nada_no_escribe() {
+        let (_dir, path) = tracker_path();
+        let store = TrackerStore::load(path.clone());
+
+        store.update(|_| Ok(())).unwrap();
+
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn si_el_cambio_falla_no_cambia_nada() {
+        let (_dir, path) = tracker_path();
+        let store = TrackerStore::load(path.clone());
+
+        let err = store
+            .update(|state| state.remove("no-existe#1", at(0)))
+            .unwrap_err();
+
+        assert_eq!(err.code(), "invalid_input");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn archivo_danado_se_respalda() {
+        let (_dir, path) = tracker_path();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, r#"{"version": 99}"#).unwrap();
+
+        let store = TrackerStore::load(path.clone());
+
+        assert_eq!(store.snapshot(), TrackerState::default());
+        assert!(path.with_extension("json.bak").exists());
+    }
+
+    #[test]
+    fn archivo_ilegible_no_se_sobrescribe() {
+        let (_dir, path) = tracker_path();
+        fs::create_dir_all(&path).unwrap();
+
+        let store = TrackerStore::load(path.clone());
+        let err = store
+            .update(|state| {
+                state.synced_once = true;
+                Ok(())
+            })
+            .unwrap_err();
+
+        assert_eq!(err.code(), "state_io");
+        assert!(path.is_dir());
+    }
+
+    #[test]
+    fn si_no_se_puede_escribir_no_cambia_la_memoria() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("bloqueo");
+        fs::write(&blocker, "").unwrap();
+        let store = TrackerStore::load(blocker.join(TRACKER_FILE));
+
+        let err = store
+            .update(|state| {
+                state.synced_once = true;
+                Ok(())
+            })
+            .unwrap_err();
+
+        assert_eq!(err.code(), "state_io");
+        assert!(!store.snapshot().synced_once);
+    }
+}

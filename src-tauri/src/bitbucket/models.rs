@@ -172,10 +172,7 @@ pub struct RepositoryRef {
 impl RepositoryRef {
     /// `(workspace, slug)` a partir de `full_name`, validados para usarlos en una URL.
     pub fn workspace_and_slug(&self) -> Option<(&str, &str)> {
-        let (workspace, slug) = self.full_name.split_once('/')?;
-        let valid = super::validate_slug("workspace", workspace).is_ok()
-            && super::validate_slug("repositorio", slug).is_ok();
-        valid.then_some((workspace, slug))
+        super::split_full_name(&self.full_name)
     }
 }
 

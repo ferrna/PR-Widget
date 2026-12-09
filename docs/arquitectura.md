@@ -205,7 +205,7 @@ Cada ciclo (intervalo configurable: 1, 2 (por defecto), 5 o 10 min; también al 
 3. _(Eliminado: los participantes ya vienen en los listados — validado.)_
 4. **Builds**: `GET .../statuses` solo para PRs nuevos, con `updated_on` cambiado o con algún status `INPROGRESS`.
    Todas las requests reenvían el `ETag` guardado (`If-None-Match`); un `304` reutiliza la respuesta cacheada (validado).
-5. **Desaparecidos**: un PR seguido que ya no aparece como `OPEN` → `GET .../pullrequests/{id}` una vez:
+5. **Desaparecidos**: un PR seguido que ya no aparece como `OPEN` → `GET .../pullrequests/{id}` una vez. Solo cuenta como desaparecido si respondieron **todas** las fuentes que podían traerlo (el listado de su workspace si soy autor, el de su repo si soy revisor): si alguna falló, queda como estaba y no se consulta. Si la consulta falla (red, 5xx, 429), también queda como estaba y se reintenta en el ciclo siguiente. Si no se pudo obtener la lista de workspaces, el ciclo no reconcilia.
    - `MERGED` → se elimina del estado (R7).
    - `DECLINED` / `SUPERSEDED` → queda como tarjeta cerrada "Rechazado", sin volver a consultarse (R7).
    - `OPEN` pero ya no soy revisor → se elimina.
@@ -227,18 +227,27 @@ Cada ciclo (intervalo configurable: 1, 2 (por defecto), 5 o 10 min; también al 
 
 Clave de un PR: `"{repository.uuid}#{id}"` (estable ante renombres de repo).
 
-| Situación                                                                                                                                                          | Resultado                                                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| PR abierto, soy autor y/o revisor                                                                                                                                  | Tarjeta visible (rol: Autor / Revisor / ambos)                                      |
-| Usuario colapsa                                                                                                                                                    | `collapsed=true` persistido; tarjeta en una línea                                   |
-| Usuario quita (tras confirmar)                                                                                                                                     | `hidden = { at, changesRequestedBy: [uuids con changes_requested en ese momento] }` |
-| PR oculto y aparece un participante con `changes_requested` que **no estaba** en `changesRequestedBy`, **o** cuyo `participated_on` es **posterior** a `hidden.at` | Se borra `hidden` → **reaparece** (R6), evento `Reappeared`                         |
-| `MERGED`                                                                                                                                                           | Se elimina del estado (aunque estuviera oculto)                                     |
-| `DECLINED` / `SUPERSEDED`                                                                                                                                          | Tarjeta cerrada "Rechazado"; al quitarla se elimina definitivamente                 |
-| Dejo de ser revisor y no soy autor                                                                                                                                 | Se elimina                                                                          |
-| Repo des-configurado (y no soy autor)                                                                                                                              | Se elimina                                                                          |
+| Situación                                                                                                                                                                                   | Resultado                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PR abierto, soy autor y/o revisor                                                                                                                                                           | Tarjeta visible (rol: Autor / Revisor / ambos)                                                                                                              |
+| Usuario colapsa                                                                                                                                                                             | `collapsed=true` persistido; tarjeta en una línea                                                                                                           |
+| Usuario quita (tras confirmar)                                                                                                                                                              | `hidden = { prUpdatedOn, changesRequestedBy: [uuids con changes_requested en ese momento], hiddenAt }`                                                      |
+| PR oculto y aparece un participante (que no soy yo) con `changes_requested` que **no estaba** en `changesRequestedBy`, **o** cuyo `participated_on` es **posterior** a `hidden.prUpdatedOn` | Se borra `hidden` → **reaparece** expandido (R6), evento `Reappeared`                                                                                       |
+| `MERGED`                                                                                                                                                                                    | Se elimina del estado (aunque estuviera oculto)                                                                                                             |
+| `DECLINED` / `SUPERSEDED`                                                                                                                                                                   | Tarjeta cerrada "Rechazado"; al quitarla se elimina definitivamente. Si estaba oculto, se elimina sin mostrarse. Se conservan las 50 cerradas más recientes |
+| Dejo de ser revisor y no soy autor                                                                                                                                                          | Se elimina                                                                                                                                                  |
+| Repo des-configurado (y no soy autor)                                                                                                                                                       | Se elimina                                                                                                                                                  |
 
 Orden de tarjetas: abiertas por `updated_on` descendente; cerradas (rechazadas) al final.
+
+La reaparición compara contra el `updated_on` que tenía el PR al quitarlo, que es **reloj de Bitbucket** (validado: pedir cambios actualiza `updated_on` y el `participated_on` de quien los pidió coincide con él). Así no depende del reloj de la PC: con el reloj atrasado, un pedido que ya existía al quitar no lo hace reaparecer, y con el reloj adelantado no se pierde uno nuevo. `hiddenAt` (reloj local) es solo informativo.
+
+**API del tracker para el poller** (`src-tauri/src/tracker/`, todo puro salvo `store`):
+
+1. `pending_lookups(&estado, &observación)` → PRs a consultar en detalle. La observación lleva los listados, los repos seguidos y qué fuentes fallaron (`failed_workspaces`, `failed_repos`).
+2. `needs_build_refresh(&estado, &pr)` y `summarize_builds(&statuses)` → builds a refrescar y su resumen.
+3. `reconcile(&estado, &observación, &consultas, &builds)` → estado nuevo + eventos (`Added`, `Updated`, `ChangesRequested`, `Reappeared`, `Merged`, `Declined`, `Removed`). `synced_once` indica si ya hubo un primer ciclo (el primero trae todo como `Added`).
+4. `TrackerStore::update` persiste (solo si cambió algo) y `view::cards(&estado)` arma las tarjetas.
 
 ### Contrato frontend ↔ backend
 
@@ -301,11 +310,11 @@ type PrCard = {
 
 ### Persistencia
 
-| Dato                                                                                      | Dónde                                                          | Formato                                                                                                          |
-| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Token                                                                                     | Llavero del SO (`keyring`), servicio = identificador de la app | Secreto                                                                                                          |
-| Configuración (repos, intervalo, capa, autostart, fecha de vencimiento del token, cuenta) | `settings.json` en el directorio de config de la app           | JSON con `version`, escritura atómica (tmp + rename); si está dañado → `settings.json.bak` y valores por defecto |
-| Estado del tracker (colapsados, ocultos, rechazados, cache `updated_on`)                  | `tracker.json` en el directorio de datos de la app             | JSON con `version`, escritura atómica (tmp + rename)                                                             |
+| Dato                                                                                      | Dónde                                                          | Formato                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Token                                                                                     | Llavero del SO (`keyring`), servicio = identificador de la app | Secreto                                                                                                                                                      |
+| Configuración (repos, intervalo, capa, autostart, fecha de vencimiento del token, cuenta) | `settings.json` en el directorio de config de la app           | JSON con `version`, escritura atómica (tmp + rename); si está dañado → `settings.json.bak` y valores por defecto                                             |
+| Estado del tracker (colapsados, ocultos, rechazados, cache `updated_on`)                  | `tracker.json` en el directorio de datos de la app             | JSON con `version`, escritura atómica (tmp + rename); si está dañado → `tracker.json.bak` y estado vacío; si existe pero no se puede leer, no se sobrescribe |
 
 Se usa `serde_json` directo desde Rust (sin `tauri-plugin-store`); el frontend **no tiene acceso a archivos**: todo cambio pasa por comandos que validan. El token se guarda en el llavero con servicio `io.github.ferrna.prwidget` y cuenta `bitbucket-api-token`.
 

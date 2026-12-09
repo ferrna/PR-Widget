@@ -2,15 +2,18 @@
 
 mod commands;
 mod error;
+mod fs_util;
 mod settings;
 mod window;
 
-// El cliente de Bitbucket y el llavero se conectan a comandos y al poller en el Hito 4;
-// hasta entonces solo los usan sus tests. Quitar estos `allow` en ese hito.
+// El cliente de Bitbucket, el llavero y el tracker se conectan a comandos y al poller en
+// el Hito 4; hasta entonces solo los usan sus tests. Quitar estos `allow` en ese hito.
 #[allow(dead_code)]
 mod bitbucket;
 #[allow(dead_code)]
 mod credentials;
+#[allow(dead_code)]
+mod tracker;
 
 use tauri::{Manager, Runtime, WindowEvent};
 

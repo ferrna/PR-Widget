@@ -26,6 +26,9 @@ pub enum AppError {
     /// No se pudo leer o escribir `settings.json`.
     #[error("no se pudo guardar la configuración: {0}")]
     SettingsIo(String),
+    /// No se pudo guardar `tracker.json` (estado de las tarjetas).
+    #[error("no se pudo guardar el estado de las tarjetas: {0}")]
+    StateIo(String),
     /// La configuración no pasa la validación.
     #[error("configuración inválida: {0}")]
     InvalidSettings(String),
@@ -80,6 +83,7 @@ impl AppError {
             Self::InvalidToken(_) => "invalid_token",
             Self::Credentials(_) => "credentials",
             Self::SettingsIo(_) => "settings_io",
+            Self::StateIo(_) => "state_io",
             Self::InvalidSettings(_) => "invalid_settings",
             Self::InvalidInput(_) => "invalid_input",
             Self::Unauthorized(_) => "unauthorized",

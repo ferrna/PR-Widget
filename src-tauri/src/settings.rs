@@ -7,8 +7,6 @@
 //!   `settings.json.bak` y se arranca con los valores por defecto.
 
 use std::collections::HashSet;
-use std::fs;
-use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -17,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::bitbucket::{validate_slug, validate_uuid};
 use crate::error::{AppError, AppResult};
+use crate::fs_util::{self, JsonFile};
 use crate::window::LayerMode;
 
 /// Nombre del archivo dentro del directorio de configuración.
@@ -142,67 +141,18 @@ fn validate_text(kind: &str, value: &str) -> AppResult<()> {
 /// en ese caso no hay que sobrescribirlo, porque se perderían los datos por un error que
 /// puede ser transitorio.
 pub fn load_or_default(path: &Path) -> (Settings, bool) {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == ErrorKind::NotFound => return (Settings::default(), false),
-        Err(err) => {
-            eprintln!(
-                "[pr-widget] no se pudo leer la configuración, se usan los valores por defecto: {err}"
-            );
-            return (Settings::default(), true);
-        }
-    };
-    let parsed = serde_json::from_slice::<Settings>(&bytes)
-        .map_err(|err| err.to_string())
-        .and_then(|settings| {
-            settings
-                .validate()
-                .map(|()| settings)
-                .map_err(|err| err.to_string())
-        });
-    match parsed {
-        Ok(settings) => (settings, false),
-        Err(reason) => {
-            let backup = backup_path(path);
-            eprintln!(
-                "[pr-widget] configuración inválida ({reason}); se respalda en {} y se usan los valores por defecto",
-                backup.display()
-            );
-            if let Err(err) = fs::rename(path, &backup) {
-                eprintln!("[pr-widget] no se pudo respaldar la configuración: {err}");
-            }
-            (Settings::default(), false)
-        }
+    let validate = |settings: &Settings| settings.validate().map_err(|err| err.to_string());
+    match fs_util::read_json(path, "la configuración", validate) {
+        JsonFile::Loaded(settings) => (settings, false),
+        JsonFile::Missing => (Settings::default(), false),
+        JsonFile::Unreadable => (Settings::default(), true),
     }
 }
 
-/// Guarda la configuración de forma atómica: se escribe un archivo temporal en el mismo
-/// directorio, se sincroniza con el disco y se renombra sobre el definitivo.
+/// Guarda la configuración de forma atómica (ver [`fs_util::write_json_atomic`]).
 pub fn save(path: &Path, settings: &Settings) -> AppResult<()> {
     settings.validate()?;
-    let io_error = |err: std::io::Error| AppError::SettingsIo(err.to_string());
-
-    let dir = path
-        .parent()
-        .ok_or_else(|| AppError::SettingsIo("la ruta no tiene directorio".to_owned()))?;
-    fs::create_dir_all(dir).map_err(io_error)?;
-    let json =
-        serde_json::to_vec_pretty(settings).map_err(|err| AppError::SettingsIo(err.to_string()))?;
-
-    let temp = path.with_extension("json.tmp");
-    let written = fs::File::create(&temp).and_then(|mut file| {
-        file.write_all(&json)?;
-        file.sync_all()
-    });
-    if let Err(err) = written.and_then(|()| fs::rename(&temp, path)) {
-        let _ = fs::remove_file(&temp);
-        return Err(io_error(err));
-    }
-    Ok(())
-}
-
-fn backup_path(path: &Path) -> PathBuf {
-    path.with_extension("json.bak")
+    fs_util::write_json_atomic(path, settings).map_err(|err| AppError::SettingsIo(err.to_string()))
 }
 
 /// Configuración compartida entre comandos y eventos de ventana.
@@ -254,6 +204,8 @@ impl SettingsState {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn repo(slug: &str, uuid_suffix: u32) -> WatchedRepo {

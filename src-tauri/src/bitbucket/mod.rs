@@ -29,6 +29,15 @@ pub fn validate_slug(kind: &str, value: &str) -> AppResult<()> {
     }
 }
 
+/// `(workspace, slug)` a partir de un `full_name` (`"{workspace}/{slug}"`), validados para
+/// usarlos en una URL.
+pub fn split_full_name(full_name: &str) -> Option<(&str, &str)> {
+    let (workspace, slug) = full_name.split_once('/')?;
+    let valid =
+        validate_slug("workspace", workspace).is_ok() && validate_slug("repositorio", slug).is_ok();
+    valid.then_some((workspace, slug))
+}
+
 /// Valida un UUID de Bitbucket con llaves: `{xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx}`.
 pub fn validate_uuid(value: &str) -> AppResult<()> {
     let valid = value.len() == 38
