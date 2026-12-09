@@ -100,10 +100,10 @@
       "documento": "plans/hito7-configuracion-bughunt.md"
     },
     "fix": {
-      "estado": "en-progreso",
+      "estado": "completada",
       "bugs_corregidos": 3,
       "bugs_documentados_sin_corregir": 2,
-      "commits_de_fix": 1
+      "commits_de_fix": 2
     }
   }
 }
