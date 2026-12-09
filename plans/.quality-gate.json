@@ -1,102 +1,61 @@
 {
-  "tarea": "hitos 5 y 6: widget movible, bandeja y UI con estados",
+  "tarea": "sonido en las notificaciones",
   "modo": "completo",
   "fases": {
     "revision": {
       "estado": "completada",
       "archivos_leidos": [
-        "src-tauri/tauri.conf.json",
-        "src-tauri/src/window.rs",
-        "src-tauri/src/lib.rs",
-        "src-tauri/Cargo.toml",
+        "src-tauri/src/notify.rs",
         "src-tauri/src/settings.rs",
-        "src-tauri/src/tracker/view.rs",
-        "src-tauri/src/tracker/model.rs",
         "src-tauri/src/poller.rs",
         "src-tauri/src/dto.rs",
-        "src-tauri/src/commands.rs",
-        "src-tauri/capabilities/widget.json",
-        "src/windows/widget/WidgetApp.tsx",
-        "src/windows/widget/SnapshotPanel.tsx",
-        "src/styles/global.css",
-        "docs/arquitectura.md",
-        "docs/pruebas-manuales.md"
-      ],
-      "total_archivos_leidos": 16,
-      "gaps_encontrados": 17,
-      "gaps_critical_high": 5,
-      "documento": "plans/widget-ui-sistema-revision.md"
-    },
-    "proxy": {
-      "estado": "completada",
-      "pasos_documentados": 33,
-      "archivos_a_modificar": 36,
-      "gaps_cubiertos": "17/17",
-      "documento": "plans/widget-ui-sistema-proxy.md"
-    },
-    "implementacion": {
-      "estado": "completada",
-      "archivos_modificados": [
-        "README.md",
+        "src-tauri/Cargo.toml",
+        "src/windows/settings/SettingsApp.tsx",
+        "src/windows/settings/SettingsApp.test.tsx",
+        "src/test/fixtures.ts",
         "docs/arquitectura.md",
         "docs/pruebas-manuales.md",
-        "src-tauri/Cargo.lock",
-        "src-tauri/Cargo.toml",
-        "src-tauri/build.rs",
-        "src-tauri/capabilities/widget.json",
-        "src-tauri/src/commands.rs",
-        "src-tauri/src/dto.rs",
-        "src-tauri/src/lib.rs",
-        "src-tauri/src/notify.rs",
-        "src-tauri/src/poller.rs",
-        "src-tauri/src/settings.rs",
-        "src-tauri/src/tracker/view.rs",
-        "src-tauri/src/window.rs",
-        "src-tauri/tauri.conf.json",
-        "src/ipc/bindings/PrCard.ts",
-        "src/ipc/bindings/Snapshot.ts",
-        "src/ipc/commands.ts",
-        "src/styles/global.css",
-        "src/test/fixtures.ts",
-        "src/windows/widget/SnapshotPanel.test.tsx",
-        "src/windows/widget/SnapshotPanel.tsx",
-        "src/windows/widget/WidgetApp.test.tsx",
-        "src/windows/widget/WidgetApp.tsx",
-        "src-tauri/src/tray.rs",
-        "src/assets/logo.png",
-        "src/components/icons.tsx",
-        "src/hooks/useContentHeight.ts",
-        "src/ipc/bindings/CardStatus.ts",
-        "src/ipc/bindings/SnapshotSummary.ts",
-        "src/windows/widget/LayerControl.test.tsx",
-        "src/windows/widget/LayerControl.tsx",
-        "src/windows/widget/PrCardView.test.tsx",
-        "src/windows/widget/PrCardView.tsx",
-        "src/windows/widget/SummaryCounts.tsx",
-        "src/windows/widget/status.ts"
+        "tauri-plugin-notification 2.8.1 src/desktop.rs",
+        "notify-rust 4.19 src/windows.rs, src/macos",
+        "tauri-winrt-notification 0.8.1 src/lib.rs",
+        "windows-sys 0.61.2"
       ],
-      "total_archivos_modificados": 37,
-      "pasos_ejecutados": "33/33",
-      "compilacion_verificada": true
+      "total_archivos_leidos": 14,
+      "gaps_encontrados": 10,
+      "gaps_critical_high": 3,
+      "documento": "plans/sonido-notificaciones-revision.md"
+    },
+    "proxy": {
+      "estado": "pendiente",
+      "pasos_documentados": 0,
+      "archivos_a_modificar": 0,
+      "gaps_cubiertos": "0/10",
+      "documento": "plans/sonido-notificaciones-proxy.md"
+    },
+    "implementacion": {
+      "estado": "pendiente",
+      "archivos_modificados": [],
+      "total_archivos_modificados": 0,
+      "pasos_ejecutados": "0/0",
+      "compilacion_verificada": false
     },
     "bug_hunt": {
-      "estado": "completada",
-      "archivos_revisados": 37,
-      "bugs_encontrados": 9,
+      "estado": "pendiente",
+      "archivos_revisados": 0,
+      "bugs_encontrados": 0,
       "bugs_por_severidad": {
         "critical": 0,
-        "high": 1,
-        "medium": 1,
-        "low": 5,
-        "info": 2
-      },
-      "documento": "plans/widget-ui-sistema-bughunt.md"
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 0
+      }
     },
     "fix": {
-      "estado": "completada",
-      "bugs_corregidos": 5,
-      "bugs_documentados_sin_corregir": 4,
-      "commits_de_fix": 1
+      "estado": "pendiente",
+      "bugs_corregidos": 0,
+      "bugs_documentados_sin_corregir": 0,
+      "commits_de_fix": 0
     }
   }
 }
