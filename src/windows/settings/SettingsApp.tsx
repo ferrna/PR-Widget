@@ -492,8 +492,8 @@ function NotificationsSection({ settings, onSettingsChange }: SettingsSectionPro
         Reproducir sonido
       </label>
       <p className="panel__hint">
-        No se avisa lo que ya estaba al abrir la app. Suena una vez por actualización, con el sonido
-        "Detención crítica" de Windows. Windows y macOS pueden silenciarlas (No molestar /
+        No se avisa lo que ya estaba al abrir la app. El sonido suena una vez por actualización (en
+        Windows, el de "Detención crítica"). Windows y macOS pueden silenciarlas (No molestar /
         Concentración).
       </p>
       {error && (
