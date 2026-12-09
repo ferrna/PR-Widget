@@ -13,6 +13,46 @@ Widget de escritorio para **Windows** y **macOS** que mantiene a la vista, en la
 - Repos a seguir configurables. Polling liviano dentro del límite de la API.
 - Notificaciones del sistema cuando te piden revisar, cuando piden cambios en tu PR y cuando tu PR se mergea o se rechaza (se pueden apagar por tipo).
 
+## Cómo se usa
+
+> Las capturas usan datos inventados (workspace `acme`).
+
+<img src="docs/img/widget.png" alt="Widget con cinco PRs: cada tarjeta tiene un chip de estado de color, el repo, el título, el autor y las aprobaciones" width="360" align="right">
+
+1. **Configurar el token.** La primera vez, abrí **Configuración** (engranaje del widget o menú del ícono en la bandeja). Pegá un API token de Bitbucket con permisos de solo lectura y elegí los repositorios en los que sos revisor. Los PRs que creaste aparecen solos, sin elegir repos.
+2. **Leer las tarjetas.** Cada PR muestra un chip con su estado:
+   - 🟠 **Te toca revisar**: sos revisor y todavía no aprobaste.
+   - 🟢 **Aprobaste**: ya hiciste tu parte (como revisor).
+   - 🟡 **Esperando aprobación** / 🟢 **Aprobado**: tus PRs, según si ya aprobaron todos los revisores.
+   - 🔴 **Piden cambios**: alguien pidió cambios en tu PR.
+   - Gris: borrador, rechazado o cuando pediste cambios.
+3. **Abrir un PR.** Clic en el título: se abre en el navegador.
+4. **Colapsar o quitar.** La flecha oculta los detalles de una tarjeta. La cruz la quita del escritorio, con confirmación: un PR abierto vuelve a aparecer si piden cambios. Los mergeados desaparecen solos.
+5. **Mover el widget.** Arrastralo desde el header. Recuerda dónde lo dejaste; "Volver a la esquina" (menú de la bandeja) lo ancla de nuevo arriba a la derecha.
+
+<br clear="right">
+
+**Modo compacto.** El botón de la derecha del header deja solo una barra con el total y un contador por color. Los colores en cero no se muestran.
+
+<img src="docs/img/widget-compacto.png" alt="Widget compacto: logo, total de 5 PRs y contadores verde, amarillo, naranja y rojo" width="360">
+
+**Capa de la ventana.** Los dos íconos del panel **Capa** eligen entre **Fondo** (el widget queda en el escritorio, detrás de las ventanas; un clic lo trae al frente hasta que usás otra ventana) y **Siempre encima**. La flecha muestra las opciones con su descripción.
+
+<img src="docs/img/widget-capa.png" alt="Panel de capa expandido con las opciones Fondo y Siempre encima" width="360">
+
+**Quitar un PR** pide confirmación:
+
+<img src="docs/img/widget-quitar.png" alt="Diálogo: ¿Quitar este PR del escritorio? Vuelve a aparecer si piden cambios." width="360">
+
+**Ícono en la bandeja** (iconos ocultos en Windows, barra de menús en macOS). La app no aparece en la barra de tareas y el widget no se cierra con la X ni con Alt+F4.
+
+- **Clic:** trae el widget al frente.
+- **Clic derecho:** Mostrar widget · Actualizar ahora · Configuración · Volver a la esquina · **Salir**.
+
+**Configuración** (provisoria): token, repositorios seguidos, intervalo de sincronización y notificaciones del sistema.
+
+<img src="docs/img/configuracion.png" alt="Ventana de configuración: token de Bitbucket, repositorios seguidos, intervalo de sincronización y notificaciones" width="420">
+
 ## Seguridad en pocas palabras
 
 - El token de Bitbucket se guarda en el llavero del sistema (Credential Manager / Keychain) y nunca llega a la interfaz.
