@@ -137,15 +137,19 @@ fn validate_text(kind: &str, value: &str) -> AppResult<()> {
 /// Lee la configuración. Nunca falla: si no existe, devuelve los valores por defecto; si
 /// está dañada o es de otra versión, la respalda en `settings.json.bak` y devuelve los
 /// valores por defecto.
-pub fn load_or_default(path: &Path) -> Settings {
+///
+/// El `bool` indica que el archivo existe pero no se pudo leer (bloqueado, sin permisos):
+/// en ese caso no hay que sobrescribirlo, porque se perderían los datos por un error que
+/// puede ser transitorio.
+pub fn load_or_default(path: &Path) -> (Settings, bool) {
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
-        Err(err) if err.kind() == ErrorKind::NotFound => return Settings::default(),
+        Err(err) if err.kind() == ErrorKind::NotFound => return (Settings::default(), false),
         Err(err) => {
             eprintln!(
                 "[pr-widget] no se pudo leer la configuración, se usan los valores por defecto: {err}"
             );
-            return Settings::default();
+            return (Settings::default(), true);
         }
     };
     let parsed = serde_json::from_slice::<Settings>(&bytes)
@@ -157,7 +161,7 @@ pub fn load_or_default(path: &Path) -> Settings {
                 .map_err(|err| err.to_string())
         });
     match parsed {
-        Ok(settings) => settings,
+        Ok(settings) => (settings, false),
         Err(reason) => {
             let backup = backup_path(path);
             eprintln!(
@@ -167,7 +171,7 @@ pub fn load_or_default(path: &Path) -> Settings {
             if let Err(err) = fs::rename(path, &backup) {
                 eprintln!("[pr-widget] no se pudo respaldar la configuración: {err}");
             }
-            Settings::default()
+            (Settings::default(), false)
         }
     }
 }
@@ -206,15 +210,18 @@ fn backup_path(path: &Path) -> PathBuf {
 pub struct SettingsState {
     path: PathBuf,
     current: Mutex<Settings>,
+    /// El archivo existía pero no se pudo leer al iniciar: no se sobrescribe.
+    unreadable: bool,
 }
 
 impl SettingsState {
     /// Carga la configuración de `path` (ver [`load_or_default`]).
     pub fn load(path: PathBuf) -> Self {
-        let current = load_or_default(&path);
+        let (current, unreadable) = load_or_default(&path);
         Self {
             path,
             current: Mutex::new(current),
+            unreadable,
         }
     }
 
@@ -226,6 +233,12 @@ impl SettingsState {
     /// Aplica `change` sobre una copia, la valida y la guarda en disco; recién entonces
     /// reemplaza la configuración en memoria. Si algo falla, no cambia nada.
     pub fn update(&self, change: impl FnOnce(&mut Settings)) -> AppResult<Settings> {
+        if self.unreadable {
+            return Err(AppError::SettingsIo(
+                "no se pudo leer la configuración guardada al iniciar; reiniciá la app para no sobrescribirla"
+                    .to_owned(),
+            ));
+        }
         let mut current = self.lock();
         let mut next = current.clone();
         change(&mut next);
@@ -295,7 +308,7 @@ mod tests {
 
         save(&path, &settings).unwrap();
 
-        assert_eq!(load_or_default(&path), settings);
+        assert_eq!(load_or_default(&path), (settings, false));
         assert!(!path.with_extension("json.tmp").exists());
         let json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(json["pollIntervalMinutes"], 5);
@@ -309,7 +322,7 @@ mod tests {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, r#"{"version": 1, "layer": "top", "futuro": true}"#).unwrap();
 
-        let settings = load_or_default(&path);
+        let settings = load_or_default(&path).0;
 
         assert_eq!(settings.layer, LayerMode::Top);
         assert_eq!(
@@ -329,7 +342,7 @@ mod tests {
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(&path, content).unwrap();
 
-            let settings = load_or_default(&path);
+            let settings = load_or_default(&path).0;
 
             assert_eq!(settings, Settings::default(), "{content}");
             assert!(!path.exists());
@@ -389,7 +402,7 @@ mod tests {
         state.update(|s| s.layer = LayerMode::Top).unwrap();
 
         assert_eq!(state.layer(), LayerMode::Top);
-        assert_eq!(load_or_default(&path).layer, LayerMode::Top);
+        assert_eq!(load_or_default(&path).0.layer, LayerMode::Top);
     }
 
     #[test]
@@ -421,5 +434,19 @@ mod tests {
 
         assert_eq!(err.code(), "settings_io");
         assert_eq!(state.layer(), LayerMode::Bottom);
+    }
+
+    #[test]
+    fn archivo_ilegible_no_se_sobrescribe() {
+        let (_dir, path) = settings_path();
+        // Un directorio en lugar del archivo: existe, pero leerlo falla.
+        fs::create_dir_all(&path).unwrap();
+
+        let state = SettingsState::load(path.clone());
+        let err = state.update(|s| s.layer = LayerMode::Top).unwrap_err();
+
+        assert_eq!(err.code(), "settings_io");
+        assert_eq!(state.layer(), LayerMode::Bottom);
+        assert!(path.is_dir());
     }
 }
