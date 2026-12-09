@@ -4934,8 +4934,8 @@ git grep --untracked -n -i -I -E -f <patrones privados fuera del repo> -- .
 
 1. Pasos 1–12 (Rust): `quota.rs` antes que `dto.rs`, `dto.rs` y `poller.rs` antes que `commands.rs`, y `build.rs` con la capability juntos (un permiso sin comando, o al revés, no compila).
 2. Paso 13 (generar): `cargo clippy` actualiza el lockfile; `cargo test` los bindings que importa el frontend.
-3. Pasos 14–27 (frontend), con `fixtures.ts` antes que los tests.
-4. Pasos 28–33 (tests).
+3. Pasos 14–27 (frontend; los pasos 17 y 19 son los tests del aviso de vencimiento), con `fixtures.ts` antes que los tests.
+4. Pasos 28–33 (tests de Configuración y del enrutamiento).
 5. Pasos 34–36 (docs).
 6. Paso 37 (verificación). Después, en la Fase 3: captura de Configuración y pruebas manuales C1–C9.
 
