@@ -1,0 +1,91 @@
+{
+  "tarea": "estructura-arquitectura",
+  "modo": "completo",
+  "fases": {
+    "revision": {
+      "estado": "completada",
+      "archivos_leidos": [
+        "(proyecto vacío) carpeta del proyecto",
+        "entorno: node/npm/pnpm/git/rustc/cargo",
+        "https://api.bitbucket.org/swagger.json",
+        "https://support.atlassian.com/bitbucket-cloud/docs/create-an-api-token/",
+        "https://support.atlassian.com/bitbucket-cloud/docs/using-api-tokens/",
+        "https://support.atlassian.com/bitbucket-cloud/docs/api-token-permissions/",
+        "https://support.atlassian.com/bitbucket-cloud/docs/api-request-limits/",
+        "https://developer.atlassian.com/cloud/bitbucket/changelog/",
+        "https://www.atlassian.com/blog/bitbucket/bitbucket-cloud-transitions-to-api-tokens-enhancing-security-with-app-password-deprecation",
+        "https://v2.tauri.app/start/create-project/",
+        "https://v2.tauri.app/start/prerequisites/",
+        "https://v2.tauri.app/reference/config/",
+        "https://v2.tauri.app/security/capabilities/",
+        "https://v2.tauri.app/security/csp/",
+        "https://v2.tauri.app/develop/calling-rust/",
+        "https://v2.tauri.app/develop/state-management/",
+        "https://v2.tauri.app/develop/calling-frontend/",
+        "https://v2.tauri.app/develop/tests/mocking/",
+        "https://v2.tauri.app/plugin/ (positioner, store, autostart, single-instance, opener, notification, updater, window-state, stronghold, http-client)",
+        "https://v2.tauri.app/learn/system-tray/",
+        "https://v2.tauri.app/distribute/ (sign/windows, sign/macos, pipelines/github)",
+        "https://docs.rs/tauri/latest (Window, Monitor, WindowEvent)",
+        "https://docs.rs/tao/latest (Window)",
+        "https://docs.rs/keyring/latest",
+        "https://github.com/tauri-apps/tauri/issues/9597"
+      ],
+      "total_archivos_leidos": 25,
+      "gaps_encontrados": 22,
+      "gaps_critical_high": 8,
+      "documento": "plans/estructura-arquitectura-revision.md"
+    },
+    "proxy": {
+      "estado": "completada",
+      "pasos_documentados": 48,
+      "archivos_a_modificar": 43,
+      "archivos_a_borrar": 5,
+      "gaps_cubiertos": "22/22",
+      "nota_cobertura": "22/22 mapeados: 9 se resuelven o mitigan en esta tarea (G1, G5, G7, G8, G13, G14, G15, G20 parcial, G22), 5 se resolvieron en Fase 1 (G2, G3, G9, G10, G17) y 8 quedan asignados a hitos posteriores con justificación (G4, G6 parcial, G11, G12, G16, G18, G19, G21).",
+      "documento": "plans/estructura-arquitectura-proxy.md"
+    },
+    "implementacion": {
+      "estado": "completada",
+      "archivos_modificados": [
+        ".editorconfig", ".gitattributes", ".gitignore", ".node-version", ".prettierignore", ".prettierrc.json",
+        ".github/dependabot.yml", ".github/workflows/ci.yml",
+        "LICENSE", "README.md", "SECURITY.md", "docs/arquitectura.md", "docs/pruebas-manuales.md",
+        "eslint.config.js", "index.html", "package.json", "rust-toolchain.toml",
+        "tsconfig.json", "tsconfig.node.json", "vite.config.ts", "vitest.config.ts",
+        "plans/hito0-resultados.md", "scripts/spike/README.md", "scripts/spike/bb-get.ps1",
+        "src/main.tsx", "src/styles/global.css", "src/ipc/types.ts", "src/ipc/commands.ts", "src/ipc/commands.test.ts",
+        "src/components/ConfirmDialog.tsx", "src/components/ConfirmDialog.test.tsx",
+        "src/windows/widget/WidgetApp.tsx", "src/windows/widget/WidgetApp.test.tsx", "src/test/setup.ts",
+        "src-tauri/.gitignore", "src-tauri/Cargo.toml", "src-tauri/build.rs", "src-tauri/tauri.conf.json",
+        "src-tauri/capabilities/widget.json", "src-tauri/src/error.rs", "src-tauri/src/window.rs",
+        "src-tauri/src/commands.rs", "src-tauri/src/lib.rs"
+      ],
+      "total_archivos_modificados": 43,
+      "pasos_ejecutados": "47/48 (48.6 prueba manual W1-W11 pendiente del usuario)",
+      "desvios_del_proxy": [
+        "vitest.config.ts importa './vite.config.ts' (con extensión) y tsconfig.node.json agrega allowImportingTsExtensions: Vite advertía que el import sin extensión dejará de soportarse.",
+        "pnpm 10.33.0 instalado globalmente en Node 26 con npm (Node >= 25 no incluye corepack); README indica 'npm i -g pnpm@10'."
+      ],
+      "verificacion": {
+        "pnpm_check": "ok (typecheck, eslint, prettier, 15 tests)",
+        "cargo": "fmt ok, clippy -D warnings ok, 8 tests ok",
+        "tauri_dev": "ventana 360x480 en (994,12) de 1366x720, no topmost, vista renderiza (IPC get_layer_mode ok)",
+        "tauri_build": "NSIS 1.40 MiB, MSI 2.05 MiB; release renderiza con CSP de producción"
+      },
+      "compilacion_verificada": true
+    },
+    "bug_hunt": {
+      "estado": "pendiente",
+      "archivos_revisados": 0,
+      "bugs_encontrados": 0,
+      "bugs_por_severidad": { "critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0 }
+    },
+    "fix": {
+      "estado": "pendiente",
+      "bugs_corregidos": 0,
+      "bugs_documentados_sin_corregir": 0,
+      "commits_de_fix": 0
+    }
+  }
+}
