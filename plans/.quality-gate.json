@@ -43,10 +43,10 @@
       "documento": "plans/hito4-poller-ipc-revision.md"
     },
     "proxy": {
-      "estado": "pendiente",
-      "pasos_documentados": 0,
-      "archivos_a_modificar": 0,
-      "gaps_cubiertos": "0/24",
+      "estado": "completada",
+      "pasos_documentados": 39,
+      "archivos_a_modificar": 53,
+      "gaps_cubiertos": "24/24",
       "documento": "plans/hito4-poller-ipc-proxy.md"
     },
     "implementacion": {
