@@ -26,7 +26,7 @@
         "focus": false,
         "alwaysOnBottom": true,
         "visible": false,
-        "skipTaskbar": false,
+        "skipTaskbar": true,
         "visibleOnAllWorkspaces": true
       }
     ],

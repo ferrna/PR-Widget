@@ -13,7 +13,7 @@ use crate::bitbucket::split_full_name;
 use crate::settings::{
     MAX_WATCHED_REPOS, NotificationPrefs, POLL_INTERVALS_MINUTES, Settings, WatchedRepo,
 };
-use crate::tracker::view::PrCard;
+use crate::tracker::view::{PrCard, SnapshotSummary};
 use crate::window::LayerMode;
 
 /// Fase de la sincronización.
@@ -71,6 +71,8 @@ impl SyncStatus {
 pub struct Snapshot {
     /// Tarjetas visibles, ya ordenadas.
     pub cards: Vec<PrCard>,
+    /// Contadores del modo compacto.
+    pub summary: SnapshotSummary,
     /// Estado de la sincronización.
     pub sync: SyncStatus,
     /// Días hasta el vencimiento del token que indicó el usuario (negativo si ya venció).

@@ -10,6 +10,7 @@ mod notify;
 mod poller;
 mod settings;
 mod tracker;
+mod tray;
 mod window;
 
 use tauri::{Manager, Runtime, WindowEvent};
@@ -20,11 +21,20 @@ use crate::poller::PollerState;
 use crate::settings::{SETTINGS_FILE, SettingsState};
 use crate::tracker::model::TRACKER_FILE;
 use crate::tracker::store::TrackerStore;
-use crate::window::{LayerMode, WIDGET_LABEL};
+use crate::window::{LayerMode, PositionSaver, WIDGET_LABEL};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Primero: si la app ya está abierta, esta instancia sale y la otra trae el widget
+        // al frente (sin botón en la barra de tareas, es fácil abrirla dos veces).
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            let result =
+                window::widget_window(app).and_then(|widget| window::bring_to_front(&widget));
+            if let Err(err) = result {
+                eprintln!("[pr-widget] segunda instancia: {}", err.code());
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         // Solo se usa desde Rust: ninguna capability habilita sus comandos al frontend.
         .plugin(tauri_plugin_notification::init())
@@ -32,11 +42,13 @@ pub fn run() {
             let settings_path = app.path().app_config_dir()?.join(SETTINGS_FILE);
             let settings = SettingsState::load(settings_path);
             let layer = settings.layer();
+            let saved_position = settings.widget_position();
             app.manage(settings);
             let tracker_path = app.path().app_data_dir()?.join(TRACKER_FILE);
             app.manage(TrackerStore::load(tracker_path));
             app.manage(PollerState::default());
             app.manage(NotifyState::default());
+            app.manage(PositionSaver::default());
             let handle = app.handle().clone();
             app.notification().on_action(move |performed| {
                 if performed.action_id() == "tap"
@@ -46,10 +58,17 @@ pub fn run() {
                 }
             })?;
 
+            // Sin ícono en el Dock: la app vive en la barra de menús (sin verificar en
+            // hardware, como el resto de macOS).
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            // Sin bandeja no hay forma de salir: si no se puede crear, la app no arranca.
+            tray::create(app.handle())?;
+
             let widget = window::widget_window(app.handle())?;
             // Si no se puede ubicar, se muestra igual donde la deje el sistema en vez de
             // cerrar la app sin ventana.
-            if let Err(err) = window::position_top_right(&widget) {
+            if let Err(err) = window::place_widget(&widget, saved_position) {
                 eprintln!("[pr-widget] no se pudo ubicar la ventana: {err}");
             }
             widget.show()?;
@@ -65,18 +84,35 @@ pub fn run() {
                 return;
             }
             let result = match event {
-                // El widget no se cierra (Alt+F4, "Cerrar ventana" en la barra de tareas):
-                // tiene que quedar a la vista. Solo se sale desde el tray (Hito 5).
+                // El widget no se cierra (Alt+F4): tiene que quedar a la vista. Solo se sale
+                // con "Salir" en la bandeja.
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
                     Ok(())
                 }
-                // Al perder el foco se reafirma la capa (tauri#9597).
+                // Al recibir el foco (clic en el widget) sube aunque esté en modo Fondo.
+                WindowEvent::Focused(true) => {
+                    window::raise_while_focused(window, saved_layer(window))
+                }
+                // Al perder el foco vuelve a su capa (y se reafirma, tauri#9597).
                 WindowEvent::Focused(false) => window::apply_layer(window, saved_layer(window)),
-                // Cambio de resolución, de escala o de monitor: se recalcula la esquina con
-                // el tamaño nuevo que trae el evento (`outer_size()` puede estar desactualizado).
+                // Arrastre del usuario (o ubicación de la app): se guarda al terminar.
+                WindowEvent::Moved(_) => {
+                    if let Some(saver) = window.try_state::<PositionSaver>() {
+                        saver.schedule(window.app_handle().clone());
+                    }
+                    Ok(())
+                }
+                // Cambio de resolución, de escala o de monitor, con el tamaño nuevo que trae
+                // el evento (`outer_size()` puede estar desactualizado): anclado a la
+                // esquina, se recalcula; con una posición elegida, se deja donde está
+                // mientras se pueda agarrar.
                 WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
-                    window::position_top_right_with_size(window, *new_inner_size)
+                    if saved_position(window).is_some() {
+                        window::keep_reachable(window, *new_inner_size)
+                    } else {
+                        window::position_top_right_with_size(window, *new_inner_size)
+                    }
                 }
                 _ => Ok(()),
             };
@@ -93,6 +129,9 @@ pub fn run() {
             commands::remove_pr,
             commands::open_pr,
             commands::open_settings,
+            commands::get_compact,
+            commands::set_compact,
+            commands::report_content_height,
             commands::get_settings,
             commands::update_settings,
             commands::get_account,
@@ -103,6 +142,13 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar PR Widget");
+}
+
+/// Posición guardada del widget (`None` antes de que `setup` registre la configuración).
+fn saved_position<R: Runtime>(manager: &impl Manager<R>) -> Option<settings::WidgetPosition> {
+    manager
+        .try_state::<SettingsState>()
+        .and_then(|settings| settings.widget_position())
 }
 
 /// Capa guardada en la configuración. Los eventos de ventana pueden llegar antes de que

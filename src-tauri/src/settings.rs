@@ -84,6 +84,16 @@ impl Default for NotificationPrefs {
     }
 }
 
+/// Posición del widget elegida por el usuario al arrastrarlo: esquina superior izquierda
+/// de la ventana, en píxeles físicos. No cruza el IPC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetPosition {
+    /// Coordenada horizontal (puede ser negativa con varios monitores).
+    pub x: i32,
+    /// Coordenada vertical.
+    pub y: i32,
+}
+
 /// Configuración de la app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -104,6 +114,10 @@ pub struct Settings {
     pub watched_repos: Vec<WatchedRepo>,
     /// Notificaciones del sistema.
     pub notifications: NotificationPrefs,
+    /// Posición del widget; `None`: anclado arriba a la derecha.
+    pub widget_position: Option<WidgetPosition>,
+    /// Widget compacto (solo el logo y los contadores).
+    pub compact: bool,
 }
 
 impl Default for Settings {
@@ -117,6 +131,8 @@ impl Default for Settings {
             account: None,
             watched_repos: Vec::new(),
             notifications: NotificationPrefs::default(),
+            widget_position: None,
+            compact: false,
         }
     }
 }
@@ -217,6 +233,16 @@ impl SettingsState {
         self.lock().layer
     }
 
+    /// Posición guardada del widget (`None`: anclado a la esquina).
+    pub fn widget_position(&self) -> Option<WidgetPosition> {
+        self.lock().widget_position
+    }
+
+    /// Si el widget está compacto.
+    pub fn compact(&self) -> bool {
+        self.lock().compact
+    }
+
     /// Aplica `change` sobre una copia, la valida y la guarda en disco; recién entonces
     /// reemplaza la configuración en memoria. Si algo falla, no cambia nada.
     pub fn update(&self, change: impl FnOnce(&mut Settings)) -> AppResult<Settings> {
@@ -267,7 +293,34 @@ mod tests {
         assert_eq!(settings.layer, LayerMode::Bottom);
         assert_eq!(settings.poll_interval_minutes, 2);
         assert!(!settings.autostart);
+        assert_eq!(settings.widget_position, None);
+        assert!(!settings.compact);
         assert!(settings.validate().is_ok());
+    }
+
+    #[test]
+    fn guarda_la_posicion_y_el_modo_compacto() {
+        let (_dir, path) = settings_path();
+        let state = SettingsState::load(path.clone());
+
+        state
+            .update(|settings| {
+                settings.widget_position = Some(WidgetPosition { x: -1200, y: 40 });
+                settings.compact = true;
+            })
+            .unwrap();
+
+        let reloaded = SettingsState::load(path.clone());
+        assert_eq!(
+            reloaded.widget_position(),
+            Some(WidgetPosition { x: -1200, y: 40 })
+        );
+        assert!(reloaded.compact());
+        let json: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            json["widgetPosition"],
+            serde_json::json!({"x": -1200, "y": 40})
+        );
     }
 
     #[test]

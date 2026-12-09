@@ -320,10 +320,7 @@ pub fn handle_click<R: Runtime>(app: &AppHandle<R>, id: i32) {
 }
 
 fn show_widget<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
-    let widget = window::widget_window(app)?;
-    widget.show()?;
-    widget.set_focus()?;
-    Ok(())
+    window::bring_to_front(&window::widget_window(app)?)
 }
 
 #[cfg(test)]

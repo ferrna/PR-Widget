@@ -16,6 +16,7 @@ export function card(overrides: Partial<PrCard> = {}): PrCard {
     destinationBranch: 'main',
     draft: false,
     state: 'OPEN',
+    status: 'needs_my_review',
     approvals: { approved: 0, reviewers: 1 },
     changesRequestedBy: [],
     build: 'NONE',
@@ -30,6 +31,7 @@ export function card(overrides: Partial<PrCard> = {}): PrCard {
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
   return {
     cards: [card()],
+    summary: { total: 1, approved: 0, awaitingApproval: 0, toReview: 1, changesRequested: 0 },
     sync: { phase: 'idle', lastSyncAt: null, nextSyncAt: null, message: null },
     tokenExpiresInDays: null,
     ...overrides,

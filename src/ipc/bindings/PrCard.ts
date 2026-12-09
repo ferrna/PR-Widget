@@ -2,6 +2,7 @@
 import type { Approvals } from "./Approvals";
 import type { BuildSummary } from "./BuildSummary";
 import type { CardState } from "./CardState";
+import type { CardStatus } from "./CardStatus";
 import type { Role } from "./Role";
 
 /**
@@ -52,6 +53,10 @@ draft: boolean,
  * Estado.
  */
 state: CardState, 
+/**
+ * Estado desde el punto de vista del usuario.
+ */
+status: CardStatus, 
 /**
  * Aprobaciones.
  */

@@ -486,17 +486,25 @@ async fn wait(wake: &Notify, until: Option<DateTime<Utc>>) {
 
 /// Snapshot actual para el frontend.
 pub fn snapshot<R: Runtime>(app: &AppHandle<R>) -> Snapshot {
+    let settings = app
+        .try_state::<SettingsState>()
+        .map(|settings| settings.current());
+    let me = settings
+        .as_ref()
+        .and_then(|settings| settings.account.as_ref())
+        .map(|account| account.uuid.as_str());
     let cards = app
         .try_state::<TrackerStore>()
-        .map(|store| view::cards(&store.snapshot()))
+        .map(|store| view::cards(&store.snapshot(), me))
         .unwrap_or_default();
     let sync = app
         .try_state::<PollerState>()
         .map_or_else(SyncStatus::initial, |poller| poller.status());
-    let expires_on = app
-        .try_state::<SettingsState>()
-        .and_then(|settings| settings.current().token_expires_on);
+    let expires_on = settings
+        .as_ref()
+        .and_then(|settings| settings.token_expires_on);
     Snapshot {
+        summary: view::summary(&cards),
         cards,
         sync,
         token_expires_in_days: token_expires_in_days(expires_on, Local::now().date_naive()),
@@ -929,7 +937,7 @@ mod tests {
             "fuentes: {}, con error: {}, tarjetas: {}",
             report.sources,
             report.failed_sources,
-            view::cards(&store.snapshot()).len()
+            view::cards(&store.snapshot(), None).len()
         );
     }
 

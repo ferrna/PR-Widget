@@ -1,8 +1,10 @@
 import { clearMocks, mockIPC } from '@tauri-apps/api/mocks';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { emit } from '@tauri-apps/api/event';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { snapshot } from '../../test/fixtures';
+import { SNAPSHOT_EVENT } from '../../ipc/events';
+import { card, snapshot } from '../../test/fixtures';
 import { WidgetApp } from './WidgetApp';
 
 // Desmontar antes de limpiar los mocks: al desmontar se deja de escuchar eventos, y eso
@@ -12,74 +14,211 @@ afterEach(() => {
   clearMocks();
 });
 
-/** Mock base: snapshot vacío y eventos simulados; `handler` responde el resto. */
-function mockBackend(handler: (cmd: string, args: unknown) => unknown) {
-  mockIPC((cmd, args) => (cmd === 'get_snapshot' ? snapshot({ cards: [] }) : handler(cmd, args)), {
-    shouldMockEvents: true,
-  });
+type Call = { cmd: string; args: unknown };
+
+/** Mock base: snapshot de una tarjeta, capa de fondo, expandido; `handler` puede pisarlo. */
+function mockBackend(
+  handler: (cmd: string, args: unknown) => unknown = () => undefined,
+  calls: Call[] = [],
+) {
+  mockIPC(
+    (cmd, args) => {
+      calls.push({ cmd, args });
+      const answer = handler(cmd, args);
+      if (answer !== undefined) return answer;
+      if (cmd === 'get_snapshot') return snapshot();
+      if (cmd === 'get_layer_mode') return 'bottom';
+      if (cmd === 'get_compact') return false;
+      return null;
+    },
+    { shouldMockEvents: true },
+  );
+  return calls;
 }
 
-describe('WidgetApp (vista provisoria)', () => {
-  it('muestra la capa actual que informa Rust', async () => {
-    mockBackend((cmd) => (cmd === 'get_layer_mode' ? 'top' : null));
+describe('WidgetApp', () => {
+  it('muestra el total, el estado de la sincronización y las tarjetas', async () => {
+    mockBackend();
 
     render(<WidgetApp />);
+
+    expect(await screen.findByRole('button', { name: 'Agrega login' })).toBeInTheDocument();
+    expect(screen.getByLabelText('1 pull requests')).toHaveTextContent('1');
+    expect(screen.getByText('Al día')).toBeInTheDocument();
+    expect(screen.getByText('Te toca revisar')).toBeInTheDocument();
+  });
+
+  it('el header se puede arrastrar y sus botones no', async () => {
+    mockBackend();
+
+    render(<WidgetApp />);
+
+    const header = await screen.findByRole('banner');
+    expect(header).toHaveAttribute('data-tauri-drag-region', 'deep');
+    // Los botones bloquean el arrastre (son clicables), sin atributo propio.
+    expect(within(header).getByRole('button', { name: 'Actualizar' })).not.toHaveAttribute(
+      'data-tauri-drag-region',
+    );
+  });
+
+  it('se actualiza con el evento y un snapshot inicial tardío no lo pisa', async () => {
+    let resolveInitial: (value: unknown) => void = () => {};
+    let requested = false;
+    mockBackend((cmd) => {
+      if (cmd !== 'get_snapshot') return undefined;
+      requested = true;
+      return new Promise((resolve) => {
+        resolveInitial = resolve;
+      });
+    });
+    render(<WidgetApp />);
+    await waitFor(() => expect(requested).toBe(true));
+
+    await emit(
+      SNAPSHOT_EVENT,
+      snapshot({
+        cards: [card({ title: 'Nuevo', status: 'approved', roles: ['author'] })],
+        sync: { phase: 'offline', lastSyncAt: null, nextSyncAt: null, message: 'sin red' },
+      }),
+    );
+    expect(await screen.findByRole('button', { name: 'Nuevo' })).toBeInTheDocument();
+    resolveInitial(snapshot({ cards: [card({ title: 'Viejo' })] }));
 
     await waitFor(() => {
-      expect(screen.getByRole('radio', { name: 'Siempre encima' })).toBeChecked();
+      expect(screen.queryByRole('button', { name: 'Viejo' })).not.toBeInTheDocument();
     });
+    expect(screen.getByText('Aprobado')).toBeInTheDocument();
+    expect(screen.getByText('Sin conexión. sin red')).toBeInTheDocument();
   });
 
-  it('muestra el estado de la sincronización', async () => {
-    mockBackend(() => 'bottom');
-
-    render(<WidgetApp />);
-
-    expect(await screen.findByText('Al día')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Pull requests (0)' })).toBeInTheDocument();
-  });
-
-  it('cambia la capa invocando set_layer_mode', async () => {
+  it('abre el PR, colapsa la tarjeta y pide actualizar', async () => {
     const user = userEvent.setup();
-    const setCalls: unknown[] = [];
-    mockBackend((cmd, args) => {
-      if (cmd === 'get_layer_mode') {
-        return 'bottom';
-      }
-      if (cmd === 'set_layer_mode') {
-        setCalls.push(args);
-      }
-      return null;
-    });
+    const calls = mockBackend();
     render(<WidgetApp />);
-    await waitFor(() => {
-      expect(screen.getByRole('radio', { name: 'Fondo (detrás de las ventanas)' })).toBeChecked();
-    });
 
-    await user.click(screen.getByRole('radio', { name: 'Siempre encima' }));
+    await user.click(await screen.findByRole('button', { name: 'Agrega login' }));
+    await user.click(screen.getByRole('button', { name: 'Ocultar detalles de Agrega login' }));
+    await user.click(screen.getByRole('button', { name: 'Actualizar' }));
 
-    await waitFor(() => {
-      expect(screen.getByRole('radio', { name: 'Siempre encima' })).toBeChecked();
-    });
-    expect(setCalls).toEqual([{ mode: 'top' }]);
+    const key = '{00000000-0000-4000-8000-0000000000a1}#1';
+    expect(calls).toContainEqual({ cmd: 'open_pr', args: { key } });
+    expect(calls).toContainEqual({ cmd: 'set_collapsed', args: { key, collapsed: true } });
+    expect(calls.map((call) => call.cmd)).toContain('refresh_now');
   });
 
-  it('si Rust falla, muestra el error y mantiene la capa', async () => {
+  it('quita un PR solo después de confirmar', async () => {
+    const user = userEvent.setup();
+    const calls = mockBackend();
+    const removed = () => calls.filter((call) => call.cmd === 'remove_pr');
+    render(<WidgetApp />);
+
+    await user.click(await screen.findByRole('button', { name: 'Quitar Agrega login' }));
+    expect(screen.getByText('Vuelve a aparecer si piden cambios.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(removed()).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Quitar Agrega login' }));
+    await user.click(screen.getByRole('button', { name: 'Quitar' }));
+
+    await waitFor(() => {
+      expect(removed()).toEqual([
+        { cmd: 'remove_pr', args: { key: '{00000000-0000-4000-8000-0000000000a1}#1' } },
+      ]);
+    });
+  });
+
+  it('un PR cerrado avisa que no vuelve a aparecer', async () => {
+    const user = userEvent.setup();
+    mockBackend((cmd) =>
+      cmd === 'get_snapshot'
+        ? snapshot({ cards: [card({ state: 'DECLINED', status: 'closed' })] })
+        : undefined,
+    );
+    render(<WidgetApp />);
+
+    await user.click(await screen.findByRole('button', { name: 'Quitar Agrega login' }));
+
+    expect(screen.getByText('El PR ya está cerrado: no vuelve a aparecer.')).toBeInTheDocument();
+  });
+
+  it('sin tarjetas muestra el estado vacío', async () => {
+    mockBackend((cmd) => (cmd === 'get_snapshot' ? snapshot({ cards: [] }) : undefined));
+
+    render(<WidgetApp />);
+
+    expect(await screen.findByText('No hay PRs para mostrar.')).toBeInTheDocument();
+  });
+
+  it('compacta el widget: queda el total con los contadores y se guarda', async () => {
+    const user = userEvent.setup();
+    const calls = mockBackend((cmd) =>
+      cmd === 'get_snapshot'
+        ? snapshot({
+            summary: {
+              total: 9,
+              approved: 2,
+              awaitingApproval: 3,
+              toReview: 3,
+              changesRequested: 0,
+            },
+          })
+        : undefined,
+    );
+    render(<WidgetApp />);
+    await screen.findByRole('button', { name: 'Agrega login' });
+
+    await user.click(screen.getByRole('button', { name: 'Compactar widget' }));
+
+    expect(screen.queryByRole('button', { name: 'Agrega login' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Actualizar' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('9 pull requests')).toBeInTheDocument();
+    expect(screen.getByText('2 aprobados')).toBeInTheDocument();
+    expect(screen.getByText('3 esperando aprobación')).toBeInTheDocument();
+    expect(screen.getByText('3 por revisar')).toBeInTheDocument();
+    expect(screen.queryByText(/cambios pedidos/)).not.toBeInTheDocument();
+    expect(calls).toContainEqual({ cmd: 'set_compact', args: { compact: true } });
+    expect(screen.getByRole('button', { name: 'Expandir widget' })).toBeInTheDocument();
+  });
+
+  it('arranca compacto si así quedó guardado', async () => {
+    mockBackend((cmd) => (cmd === 'get_compact' ? true : undefined));
+
+    render(<WidgetApp />);
+
+    expect(await screen.findByRole('button', { name: 'Expandir widget' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Agrega login' })).not.toBeInTheDocument();
+  });
+
+  it('si no se puede guardar el modo compacto, vuelve atrás y muestra el error', async () => {
     const user = userEvent.setup();
     mockBackend((cmd) => {
-      if (cmd === 'set_layer_mode') {
-        throw { code: 'window', message: 'No se pudo aplicar la capa.' };
+      if (cmd === 'set_compact') {
+        throw { code: 'settings_io', message: 'disco lleno' };
       }
-      return cmd === 'get_layer_mode' ? 'bottom' : null;
+      return undefined;
     });
     render(<WidgetApp />);
-    await waitFor(() => {
-      expect(screen.getByRole('radio', { name: 'Fondo (detrás de las ventanas)' })).toBeChecked();
+    await screen.findByRole('button', { name: 'Agrega login' });
+
+    await user.click(screen.getByRole('button', { name: 'Compactar widget' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('disco lleno');
+    expect(screen.getByRole('button', { name: 'Compactar widget' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agrega login' })).toBeInTheDocument();
+  });
+
+  it('muestra el error de un comando', async () => {
+    const user = userEvent.setup();
+    mockBackend((cmd) => {
+      if (cmd === 'open_settings') {
+        throw { code: 'window', message: 'no se pudo crear la ventana' };
+      }
+      return undefined;
     });
+    render(<WidgetApp />);
 
-    await user.click(screen.getByRole('radio', { name: 'Siempre encima' }));
+    await user.click(await screen.findByRole('button', { name: 'Configuración' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo aplicar la capa.');
-    expect(screen.getByRole('radio', { name: 'Fondo (detrás de las ventanas)' })).toBeChecked();
+    expect(await screen.findByRole('alert')).toHaveTextContent('no se pudo crear la ventana');
   });
 });

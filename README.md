@@ -2,7 +2,7 @@
 
 Widget de escritorio para **Windows** y **macOS** que mantiene a la vista, en la esquina superior derecha de la pantalla, los pull requests de **Bitbucket Cloud** que creaste o en los que sos revisor, hasta que se mergean.
 
-> **Estado:** en desarrollo, Hito 4b de 9 (sincronización con Bitbucket, notificaciones y ventana de configuración provisoria). El widget ya muestra la lista de PRs reales; las tarjetas definitivas llegan en el Hito 6. macOS está en **beta** hasta validarlo en hardware real (ver `docs/pruebas-manuales.md`).
+> **Estado:** en desarrollo, Hitos 5 y 6 de 9 (widget movible con tarjetas y modo compacto, ícono en la bandeja, notificaciones y ventana de configuración provisoria). Pendientes: inicio con el sistema y la ventana de configuración definitiva. macOS está en **beta** hasta validarlo en hardware real (ver `docs/pruebas-manuales.md`).
 
 ## Qué hará
 

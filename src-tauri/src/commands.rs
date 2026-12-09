@@ -44,6 +44,27 @@ pub fn set_layer_mode(
     window::apply_layer(&widget, mode)
 }
 
+/// Si el widget está compacto (solo el logo y los contadores).
+#[tauri::command]
+pub fn get_compact(settings: State<'_, SettingsState>) -> bool {
+    settings.compact()
+}
+
+/// Compacta o expande el widget; se recuerda entre reinicios.
+#[tauri::command]
+pub fn set_compact(settings: State<'_, SettingsState>, compact: bool) -> AppResult<()> {
+    settings.update(|settings| settings.compact = compact)?;
+    Ok(())
+}
+
+/// El frontend informa el alto de su contenido (píxeles lógicos) y la ventana se ajusta:
+/// así la parte transparente no tapa el escritorio.
+#[tauri::command]
+pub fn report_content_height(app: AppHandle, height: f64) -> AppResult<()> {
+    let widget = window::widget_window(&app)?;
+    window::resize_to_content(&widget, height)
+}
+
 /// Snapshot actual (tarjetas + estado de la sincronización).
 #[tauri::command]
 pub fn get_snapshot(app: AppHandle) -> Snapshot {

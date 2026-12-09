@@ -17,6 +17,21 @@ export function setLayerMode(mode: LayerMode): Promise<void> {
   return invoke<void>('set_layer_mode', { mode });
 }
 
+/** Si el widget está compacto (solo el logo y los contadores). */
+export function getCompact(): Promise<boolean> {
+  return invoke<boolean>('get_compact');
+}
+
+/** Compacta o expande el widget (se recuerda entre reinicios). */
+export function setCompact(compact: boolean): Promise<void> {
+  return invoke<void>('set_compact', { compact });
+}
+
+/** Informa el alto del contenido (px CSS) para ajustar la ventana. */
+export function reportContentHeight(height: number): Promise<void> {
+  return invoke<void>('report_content_height', { height });
+}
+
 /** Snapshot actual: tarjetas y estado de la sincronización. */
 export function getSnapshot(): Promise<Snapshot> {
   return invoke<Snapshot>('get_snapshot');
