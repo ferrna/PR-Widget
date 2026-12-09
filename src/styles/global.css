@@ -65,6 +65,11 @@ body {
   overflow-y: auto;
 }
 
+/* Mientras la ventana se agranda para el contenido nuevo (useContentHeight). */
+.widget[data-resizing] {
+  overflow-y: hidden;
+}
+
 .widget__content {
   display: flex;
   flex-direction: column;
