@@ -31,8 +31,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-14 (imagen fija): con macos-latest el job no conseguía runner.
-        platform: [windows-latest, macos-14]
+        # macos-15 (imagen fija): con macos-latest (macOS 26) el job no conseguía runner,
+        # y macos-14 se retiró en octubre de 2026.
+        platform: [windows-latest, macos-15]
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
