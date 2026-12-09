@@ -4,11 +4,15 @@
 //! encima de él (verificado con un registro en Windows 11). Como el widget tiene que
 //! verse sobre el escritorio, cada [`TICK`] se revisa el orden de las ventanas:
 //!
-//! - si el escritorio quedó **por encima** del widget, se sube el widget sobre él, sin
-//!   robar el foco (un clic normal en el escritorio no lo sube por encima del widget, así
-//!   que no dispara nada);
+//! - si el escritorio quedó **por encima** del widget y está en primer plano, se sube el
+//!   widget sobre él, sin robar el foco (un clic normal en el escritorio no lo sube por
+//!   encima del widget, así que no dispara nada);
 //! - cuando pasa a primer plano una ventana de otra app (se salió de "Mostrar
 //!   escritorio"), vuelve al fondo.
+//!
+//! Las ventanas de la propia app (el menú de la bandeja, Configuración) y los menús
+//! emergentes no cambian nada: si no, abrir el menú de la bandeja hacía parpadear el
+//! widget.
 //!
 //! Solo se leen nombres de clase de ventanas, nunca títulos.
 
@@ -24,10 +28,10 @@ const COOLDOWN: Duration = Duration::from_secs(1);
 /// Qué ventana está en primer plano.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Foreground {
-    /// El widget.
-    Widget,
-    /// El escritorio o la shell (barra de tareas, vista de tareas, bandeja): no saca al
-    /// widget de "Mostrar escritorio".
+    /// Una ventana de la propia app (el widget, Configuración, el menú de la bandeja).
+    Own,
+    /// El escritorio o la shell (barra de tareas, vista de tareas, bandeja, un menú
+    /// emergente): no saca al widget de "Mostrar escritorio".
     Shell,
     /// Una ventana de otra app.
     App,
@@ -73,10 +77,15 @@ pub fn step(
             },
             Action::Lower,
         ),
+        // Volvió a su capa al perder el foco (clic en el widget y después en el escritorio)
+        // y el escritorio lo tapa otra vez: se vuelve a subir.
+        Mode::Raised if desktop_above && foreground == Foreground::Shell => {
+            (Mode::Raised, Action::Raise)
+        }
         Mode::Raised => (Mode::Raised, Action::None),
         Mode::Normal { lowered_at } => {
             let cooling = lowered_at.is_some_and(|at| now.duration_since(at) < COOLDOWN);
-            if bottom && desktop_above && !cooling {
+            if bottom && desktop_above && foreground == Foreground::Shell && !cooling {
                 (Mode::Raised, Action::Raise)
             } else {
                 (mode, Action::None)
@@ -105,6 +114,7 @@ fn is_shell_class(class: &str) -> bool {
                 | "XamlExplorerHostIslandWindow"
                 | "MultitaskingViewFrame"
                 | "ForegroundStaging"
+                | "#32768"
         )
 }
 
@@ -163,7 +173,8 @@ pub fn watch<R: tauri::Runtime>(_app: tauri::AppHandle<R>) {}
 #[cfg(windows)]
 mod win32 {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GW_HWNDPREV, GetClassNameW, GetForegroundWindow, GetWindow, IsWindowVisible,
+        GW_HWNDPREV, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowThreadProcessId,
+        IsWindowVisible,
     };
 
     use super::{Foreground, is_desktop_class, is_shell_class};
@@ -206,8 +217,13 @@ mod win32 {
     pub fn foreground(widget: Hwnd) -> Foreground {
         // SAFETY: sin argumentos; devuelve nulo si no hay ventana en primer plano.
         let current = unsafe { GetForegroundWindow() };
-        if current == widget {
-            Foreground::Widget
+        let mut process = 0u32;
+        if !current.is_null() {
+            // SAFETY: `process` es un `u32` válido durante toda la llamada.
+            unsafe { GetWindowThreadProcessId(current, &mut process) };
+        }
+        if current == widget || (process != 0 && process == std::process::id()) {
+            Foreground::Own
         } else if current.is_null() || is_shell_class(&class_name(current)) {
             Foreground::Shell
         } else {
@@ -248,8 +264,9 @@ mod tests {
     fn vuelve_al_fondo_cuando_pasa_al_frente_otra_app() {
         let now = Instant::now();
 
-        // Escritorio, shell o el widget mismo: sigue arriba.
-        for foreground in [Foreground::Shell, Foreground::Widget] {
+        // Escritorio, shell o una ventana de la propia app (menú de la bandeja): sigue
+        // arriba.
+        for foreground in [Foreground::Shell, Foreground::Own] {
             assert_eq!(
                 step(Mode::Raised, true, false, foreground, now),
                 (Mode::Raised, Action::None)
@@ -264,11 +281,34 @@ mod tests {
                 Action::Lower
             )
         );
+        // Perdió el foco y volvió a su capa con el escritorio a la vista: se vuelve a subir.
+        assert_eq!(
+            step(Mode::Raised, true, true, Foreground::Shell, now),
+            (Mode::Raised, Action::Raise)
+        );
+        assert_eq!(
+            step(Mode::Raised, true, true, Foreground::Own, now),
+            (Mode::Raised, Action::None)
+        );
         // Si cambiaron a modo Encima, no se toca la capa.
         assert_eq!(
             step(Mode::Raised, false, false, Foreground::App, now),
             (normal(), Action::None)
         );
+    }
+
+    #[test]
+    fn solo_sube_con_el_escritorio_en_primer_plano() {
+        let now = Instant::now();
+
+        // El menú de la bandeja (ventana propia) u otra app en primer plano: nada, aunque
+        // el escritorio siga encima.
+        for foreground in [Foreground::Own, Foreground::App] {
+            assert_eq!(
+                step(normal(), true, true, foreground, now),
+                (normal(), Action::None)
+            );
+        }
     }
 
     #[test]
@@ -279,7 +319,7 @@ mod tests {
         };
 
         assert_eq!(
-            step(mode, true, true, Foreground::App, lowered + COOLDOWN / 2),
+            step(mode, true, true, Foreground::Shell, lowered + COOLDOWN / 2),
             (mode, Action::None)
         );
         assert_eq!(
@@ -294,6 +334,7 @@ mod tests {
         assert!(is_desktop_class("WorkerW"));
         assert!(is_shell_class("Shell_TrayWnd"));
         assert!(is_shell_class("Progman"));
+        assert!(is_shell_class("#32768"));
         assert!(!is_shell_class("Chrome_WidgetWin_1"));
         assert!(!is_shell_class("Tauri Window"));
     }
