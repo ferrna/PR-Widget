@@ -427,7 +427,8 @@ async fn sync_once<R: Runtime>(app: &AppHandle<R>) -> (Outcome, SyncPhase, Optio
             {
                 // Preferencias actuales: pueden haber cambiado durante el ciclo.
                 let prefs = app.state::<SettingsState>().current().notifications;
-                notify::deliver(app, notify::plan(&report.events, &prefs, &covered_before));
+                let notices = notify::plan(&report.events, &prefs, &covered_before);
+                notify::deliver(app, notices, prefs.sound);
             }
             result
         }

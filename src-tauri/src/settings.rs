@@ -71,6 +71,8 @@ pub struct NotificationPrefs {
     pub changes_requested: bool,
     /// Un PR mío se mergeó o se rechazó.
     pub closed: bool,
+    /// Sonido con los avisos (uno por ciclo).
+    pub sound: bool,
 }
 
 impl Default for NotificationPrefs {
@@ -80,6 +82,7 @@ impl Default for NotificationPrefs {
             review_requested: true,
             changes_requested: true,
             closed: true,
+            sound: true,
         }
     }
 }
@@ -335,6 +338,7 @@ mod tests {
         assert_eq!(settings.poll_interval_minutes, 5);
         assert_eq!(settings.notifications, NotificationPrefs::default());
         assert!(settings.notifications.enabled && settings.notifications.closed);
+        assert!(settings.notifications.sound);
     }
 
     #[test]

@@ -178,6 +178,7 @@ describe('SettingsApp (provisoria)', () => {
             reviewRequested: true,
             changesRequested: false,
             closed: true,
+            sound: true,
           },
         },
       },
@@ -188,6 +189,7 @@ describe('SettingsApp (provisoria)', () => {
             reviewRequested: true,
             changesRequested: false,
             closed: true,
+            sound: true,
           },
         },
       },
@@ -215,5 +217,47 @@ describe('SettingsApp (provisoria)', () => {
       'read:repository:bitbucket',
       'read:pullrequest:bitbucket',
     ]);
+  });
+
+  it('silencia el sonido y lo deshabilita con el general apagado', async () => {
+    const user = userEvent.setup();
+    const updates: unknown[] = [];
+    mockIPC(
+      (cmd, args) => {
+        if (cmd === 'get_account') return UNCONFIGURED;
+        if (cmd === 'get_settings') return settingsView();
+        if (cmd === 'update_settings') {
+          updates.push(args);
+          const patch = (args as { patch: { notifications: SettingsView['notifications'] } }).patch;
+          return settingsView({ notifications: patch.notifications });
+        }
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+    render(<SettingsApp />);
+
+    const sound = await screen.findByRole('checkbox', { name: 'Reproducir sonido' });
+    expect(sound).toBeChecked();
+    await user.click(sound);
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: 'Reproducir sonido' })).not.toBeChecked();
+    });
+    await user.click(screen.getByRole('checkbox', { name: 'Mostrar notificaciones del sistema' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('checkbox', { name: 'Reproducir sonido' })).toBeDisabled();
+    });
+    expect(updates[0]).toEqual({
+      patch: {
+        notifications: {
+          enabled: true,
+          reviewRequested: true,
+          changesRequested: true,
+          closed: true,
+          sound: false,
+        },
+      },
+    });
   });
 });

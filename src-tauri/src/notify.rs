@@ -26,7 +26,7 @@ use tauri_plugin_notification::NotificationExt;
 use crate::error::AppResult;
 use crate::settings::NotificationPrefs;
 use crate::tracker::model::{PrKey, TrackerEvent};
-use crate::window;
+use crate::{sound, window};
 
 /// Con más avisos que esto en un ciclo, se muestra uno solo con el resumen.
 const MAX_INDIVIDUAL: usize = 3;
@@ -281,22 +281,33 @@ impl NotifyState {
 }
 
 /// Muestra los avisos. Un error solo se registra: nunca corta la sincronización.
-pub fn deliver<R: Runtime>(app: &AppHandle<R>, notices: Vec<Notice>) {
+pub fn deliver<R: Runtime>(app: &AppHandle<R>, notices: Vec<Notice>, sound: bool) {
     let Some(state) = app.try_state::<NotifyState>() else {
         return;
     };
+    let mut shown = 0;
     for notice in notices {
         let id = state.register(notice.target);
-        let shown = app
+        #[allow(unused_mut)] // Solo macOS le agrega el sonido.
+        let mut builder = app
             .notification()
             .builder()
             .id(id)
             .title(notice.title)
-            .body(notice.body)
-            .show();
-        if let Err(err) = shown {
-            eprintln!("[pr-widget] no se pudo mostrar una notificación: {err}");
+            .body(notice.body);
+        // En macOS suena el aviso mismo, solo el primero del ciclo. En Windows el aviso
+        // queda mudo y suena `sound::play` (ver `sound.rs`).
+        #[cfg(target_os = "macos")]
+        if sound && shown == 0 {
+            builder = builder.sound(sound::MACOS_SOUND);
         }
+        match builder.show() {
+            Ok(()) => shown += 1,
+            Err(err) => eprintln!("[pr-widget] no se pudo mostrar una notificación: {err}"),
+        }
+    }
+    if sound::should_play(sound, shown) {
+        sound::play();
     }
 }
 

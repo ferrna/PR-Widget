@@ -20,4 +20,8 @@ changesRequested: boolean,
 /**
  * Un PR mío se mergeó o se rechazó.
  */
-closed: boolean, };
+closed: boolean, 
+/**
+ * Sonido con los avisos (uno por ciclo).
+ */
+sound: boolean, };

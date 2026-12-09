@@ -10,6 +10,7 @@ mod fs_util;
 mod notify;
 mod poller;
 mod settings;
+mod sound;
 mod tracker;
 mod tray;
 mod window;

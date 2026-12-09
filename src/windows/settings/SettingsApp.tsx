@@ -426,7 +426,7 @@ function IntervalSection({ settings, onSettingsChange }: SettingsSectionProps) {
 }
 
 const NOTIFICATION_KINDS: ReadonlyArray<{
-  key: Exclude<keyof NotificationPrefs, 'enabled'>;
+  key: Exclude<keyof NotificationPrefs, 'enabled' | 'sound'>;
   label: string;
 }> = [
   { key: 'reviewRequested', label: 'Me piden revisar un PR' },
@@ -482,9 +482,19 @@ function NotificationsSection({ settings, onSettingsChange }: SettingsSectionPro
           </li>
         ))}
       </ul>
+      <label className="checklist__option">
+        <input
+          type="checkbox"
+          checked={prefs.sound}
+          disabled={saving || !prefs.enabled}
+          onChange={(event) => void change({ ...prefs, sound: event.target.checked })}
+        />
+        Reproducir sonido
+      </label>
       <p className="panel__hint">
-        No se avisa lo que ya estaba al abrir la app. Windows y macOS pueden silenciarlas (Asistente
-        de concentración / Concentración).
+        No se avisa lo que ya estaba al abrir la app. Suena una vez por actualización, con el sonido
+        "Detención crítica" de Windows. Windows y macOS pueden silenciarlas (No molestar /
+        Concentración).
       </p>
       {error && (
         <p role="alert" className="panel__error">
