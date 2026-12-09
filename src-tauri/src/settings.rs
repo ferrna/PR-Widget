@@ -107,7 +107,8 @@ pub struct Settings {
     pub layer: LayerMode,
     /// Minutos entre sincronizaciones (uno de [`POLL_INTERVALS_MINUTES`]).
     pub poll_interval_minutes: u32,
-    /// Iniciar con el sistema (desactivado por defecto).
+    /// Sin uso: el inicio con el sistema lo informa el sistema (ver
+    /// `commands::get_autostart`). Se conserva para no cambiar el esquema del archivo.
     pub autostart: bool,
     /// Vencimiento del token que indicó el usuario (la API no lo informa).
     pub token_expires_on: Option<NaiveDate>,

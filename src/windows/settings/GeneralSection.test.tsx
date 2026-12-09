@@ -59,13 +59,16 @@ describe('GeneralSection', () => {
   it('si no puede leer el inicio con el sistema, lo deja deshabilitado con el error', async () => {
     mockIPC((cmd) => {
       if (cmd === 'get_autostart') {
-        throw { code: 'autostart', message: 'no se pudo cambiar el inicio con el sistema: x' };
+        throw {
+          code: 'autostart',
+          message: 'no se pudo consultar o cambiar el inicio con el sistema: x',
+        };
       }
       return null;
     });
     render(<GeneralSection settings={settingsView()} onSettingsChange={vi.fn()} />);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('no se pudo cambiar el inicio');
+    expect(await screen.findByRole('alert')).toHaveTextContent('inicio con el sistema');
     expect(screen.getByRole('checkbox', { name: 'Iniciar con el sistema' })).toBeDisabled();
   });
 });

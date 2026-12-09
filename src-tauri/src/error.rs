@@ -80,7 +80,7 @@ pub enum AppError {
     #[error("al token le faltan permisos: {}", .0.join(", "))]
     MissingScopes(Vec<String>),
     /// No se pudo leer o cambiar el inicio con el sistema.
-    #[error("no se pudo cambiar el inicio con el sistema: {0}")]
+    #[error("no se pudo consultar o cambiar el inicio con el sistema: {0}")]
     Autostart(String),
 }
 

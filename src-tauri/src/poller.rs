@@ -111,6 +111,9 @@ impl PollerState {
         let mut slot = lock(&self.client);
         slot.generation = slot.generation.wrapping_add(1);
         slot.client = None;
+        // Puede ser otra cuenta, con otros workspaces: la cuota vuelve a "aprox." hasta el
+        // próximo ciclo (que corre enseguida).
+        *lock(&self.workspaces) = None;
     }
 
     /// Cliente del token guardado y su generación. Se reutiliza entre ciclos para que
@@ -921,6 +924,10 @@ mod tests {
         assert!(!poller.record_workspaces(2));
         assert!(poller.record_workspaces(3));
         assert_eq!(poller.workspaces(), Some(3));
+
+        // Con otras credenciales puede ser otra cuenta.
+        poller.invalidate_client();
+        assert_eq!(poller.workspaces(), None);
     }
 
     #[test]
