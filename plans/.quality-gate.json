@@ -23,11 +23,13 @@
       "documento": "plans/hito3-tracker-revision.md"
     },
     "proxy": {
-      "estado": "pendiente",
-      "pasos_documentados": 0,
-      "archivos_a_modificar": 0,
-      "gaps_cubiertos": "0/0",
-      "documento": "plans/hito3-tracker-proxy.md"
+      "estado": "completada",
+      "pasos_documentados": 13,
+      "archivos_a_modificar": 12,
+      "gaps_cubiertos": "18/18",
+      "documento": "plans/hito3-tracker-proxy.md",
+      "archivos_nuevos": 6,
+      "verificado_en_worktree": "fmt ok, clippy -D warnings ok, cargo test 114 ok + 1 ignorado"
     },
     "implementacion": {
       "estado": "pendiente",
