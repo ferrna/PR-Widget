@@ -71,22 +71,30 @@
       "compilacion_verificada": true
     },
     "bug_hunt": {
-      "estado": "pendiente",
-      "archivos_revisados": 0,
-      "bugs_encontrados": 0,
+      "estado": "completada",
+      "documento": "plans/hito2-nucleo-rust-bughunt.md",
+      "archivos_revisados": 15,
+      "categorias": "lógica, edge cases, seguridad, race conditions, queries, UI, integración",
+      "bugs_encontrados": 11,
       "bugs_por_severidad": {
         "critical": 0,
         "high": 0,
-        "medium": 0,
-        "low": 0,
-        "info": 0
+        "medium": 2,
+        "low": 4,
+        "info": 5
       }
     },
     "fix": {
-      "estado": "pendiente",
-      "bugs_corregidos": 0,
-      "bugs_documentados_sin_corregir": 0,
-      "commits_de_fix": 0
+      "estado": "completada",
+      "bugs_corregidos": 2,
+      "corregidos": [
+        "B1 (settings ilegible no se sobrescribe)",
+        "B2 (tope de 16 MiB del caché ETag)"
+      ],
+      "bugs_documentados_sin_corregir": 9,
+      "sin_corregir_motivo": "B3 y B6 anotados para el Hito 4 (poller), B4 para el Hito 8, B5 se resuelve con single-instance (Hito 5); B7-B11 informativos",
+      "commits_de_fix": 2,
+      "verificacion_final": "fmt ok, clippy -D warnings ok, cargo test 62 ok + 1 ignorado"
     }
   }
 }
