@@ -112,9 +112,12 @@ export function WidgetApp() {
           <h1 className={compact ? 'visually-hidden' : 'widget__title'}>PR Widget</h1>
           <span
             className="widget__total"
-            aria-label={total === null ? 'Cargando pull requests' : `${total} pull requests`}
+            title={total === null ? undefined : `${total} pull requests`}
           >
-            {total ?? '–'}
+            <span aria-hidden="true">{total ?? '–'}</span>
+            <span className="visually-hidden">
+              {total === null ? 'Cargando pull requests' : `${total} pull requests`}
+            </span>
           </span>
           {compact && snapshot && <SummaryCounts summary={snapshot.summary} />}
           <span className="widget__spacer" />

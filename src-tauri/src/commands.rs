@@ -21,7 +21,7 @@ use crate::poller::{self, PollerState, SETTINGS_EVENT};
 use crate::settings::{Account, Settings, SettingsState};
 use crate::tracker::model::TrackerState;
 use crate::tracker::store::TrackerStore;
-use crate::window::{self, LayerMode};
+use crate::window::{self, LayerMode, PositionSaver};
 
 /// Devuelve la capa guardada de la ventana del widget.
 #[tauri::command]
@@ -60,7 +60,13 @@ pub fn set_compact(settings: State<'_, SettingsState>, compact: bool) -> AppResu
 /// El frontend informa el alto de su contenido (píxeles lógicos) y la ventana se ajusta:
 /// así la parte transparente no tapa el escritorio.
 #[tauri::command]
-pub fn report_content_height(app: AppHandle, height: f64) -> AppResult<()> {
+pub fn report_content_height(
+    app: AppHandle,
+    saver: State<'_, PositionSaver>,
+    height: f64,
+) -> AppResult<()> {
+    // Se recuerda para reajustar el alto cuando el widget se mueve.
+    saver.set_content_height(height);
     let widget = window::widget_window(&app)?;
     window::resize_to_content(&widget, height)
 }

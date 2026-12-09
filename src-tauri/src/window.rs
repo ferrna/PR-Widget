@@ -3,6 +3,7 @@
 //! las ventanas o siempre encima).
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -233,30 +234,75 @@ enum SaveDecision {
 }
 
 /// Guarda la posición del widget [`SAVE_POSITION_DELAY`] después del último movimiento
-/// (un arrastre emite muchos). Los movimientos que hace la app (ubicarlo en la esquina)
-/// también pasan por acá: quedan guardados como "anclado a la esquina".
+/// (un arrastre emite muchos) y reajusta el alto a la posición nueva. Los movimientos que
+/// hace la app (ubicarlo en la esquina) también pasan por acá: quedan guardados como
+/// "anclado a la esquina".
 #[derive(Debug, Default)]
 pub struct PositionSaver {
+    /// Último movimiento recibido.
     generation: AtomicU64,
+    /// Último movimiento ya procesado: si es menor que `generation`, hay un movimiento sin
+    /// guardar (por ejemplo, un arrastre en curso).
+    settled: AtomicU64,
+    /// Último alto de contenido que informó el frontend (píxeles lógicos).
+    content_height: Mutex<Option<f64>>,
 }
 
 impl PositionSaver {
     /// Programa el guardado; uno más nuevo cancela el anterior.
     pub fn schedule<R: Runtime>(&self, app: AppHandle<R>) {
-        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let generation = self.begin_move();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(SAVE_POSITION_DELAY).await;
-            let current = app
-                .state::<PositionSaver>()
-                .generation
-                .load(Ordering::SeqCst);
-            if current != generation {
+            let saver = app.state::<PositionSaver>();
+            if !saver.settle(generation) {
                 return;
             }
             if let Err(err) = save_position(&app) {
                 eprintln!("[pr-widget] no se pudo guardar la posición: {}", err.code());
             }
+            // En la posición nueva puede entrar más (o menos) contenido.
+            if let Some(height) = saver.content_height()
+                && let Err(err) = widget_window(&app).and_then(|w| resize_to_content(&w, height))
+            {
+                eprintln!("[pr-widget] no se pudo ajustar el alto: {}", err.code());
+            }
         });
+    }
+
+    /// Si hay un movimiento sin guardar todavía (arrastre en curso o recién terminado).
+    pub fn moving(&self) -> bool {
+        self.generation.load(Ordering::SeqCst) != self.settled.load(Ordering::SeqCst)
+    }
+
+    /// Recuerda el último alto de contenido informado.
+    pub fn set_content_height(&self, height: f64) {
+        *self.lock_height() = Some(height);
+    }
+
+    fn content_height(&self) -> Option<f64> {
+        *self.lock_height()
+    }
+
+    fn lock_height(&self) -> std::sync::MutexGuard<'_, Option<f64>> {
+        self.content_height
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Registra un movimiento y devuelve su número.
+    fn begin_move(&self) -> u64 {
+        self.generation.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// Marca procesado el movimiento `generation` si sigue siendo el último; `false` si
+    /// llegó otro después (ese se encarga).
+    fn settle(&self, generation: u64) -> bool {
+        if self.generation.load(Ordering::SeqCst) != generation {
+            return false;
+        }
+        self.settled.store(generation, Ordering::SeqCst);
+        true
     }
 }
 
@@ -468,6 +514,22 @@ mod tests {
         assert_eq!(fit_height(f64::NAN, 900.0), MIN_HEIGHT_LOGICAL);
         assert_eq!(fit_height(f64::INFINITY, 900.0), MIN_HEIGHT_LOGICAL);
         assert_eq!(fit_height(300.0, f64::INFINITY), 300.0);
+    }
+
+    #[test]
+    fn el_guardado_espera_al_ultimo_movimiento() {
+        let saver = PositionSaver::default();
+        assert!(!saver.moving());
+
+        let first = saver.begin_move();
+        let second = saver.begin_move();
+        assert!(saver.moving());
+
+        // El primero llega tarde: no guarda, y el arrastre sigue "en curso".
+        assert!(!saver.settle(first));
+        assert!(saver.moving());
+        assert!(saver.settle(second));
+        assert!(!saver.moving());
     }
 
     #[test]

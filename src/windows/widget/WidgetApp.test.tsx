@@ -43,7 +43,7 @@ describe('WidgetApp', () => {
     render(<WidgetApp />);
 
     expect(await screen.findByRole('button', { name: 'Agrega login' })).toBeInTheDocument();
-    expect(screen.getByLabelText('1 pull requests')).toHaveTextContent('1');
+    expect(screen.getByText('1 pull requests')).toBeInTheDocument();
     expect(screen.getByText('Al día')).toBeInTheDocument();
     expect(screen.getByText('Te toca revisar')).toBeInTheDocument();
   });
@@ -171,7 +171,7 @@ describe('WidgetApp', () => {
 
     expect(screen.queryByRole('button', { name: 'Agrega login' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Actualizar' })).not.toBeInTheDocument();
-    expect(screen.getByLabelText('9 pull requests')).toBeInTheDocument();
+    expect(screen.getByText('9 pull requests')).toBeInTheDocument();
     expect(screen.getByText('2 aprobados')).toBeInTheDocument();
     expect(screen.getByText('3 esperando aprobación')).toBeInTheDocument();
     expect(screen.getByText('3 por revisar')).toBeInTheDocument();

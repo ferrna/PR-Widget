@@ -40,7 +40,7 @@ export function PrCardView({ card, onOpen, onToggleCollapsed, onRemove }: PrCard
               : `Ocultar detalles de ${card.title}`
           }
           aria-expanded={!card.collapsed}
-          aria-controls={detailsId}
+          aria-controls={card.collapsed ? undefined : detailsId}
           title={card.collapsed ? 'Mostrar detalles' : 'Ocultar detalles'}
           onClick={onToggleCollapsed}
         >

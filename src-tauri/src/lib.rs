@@ -105,10 +105,14 @@ pub fn run() {
                 }
                 // Cambio de resolución, de escala o de monitor, con el tamaño nuevo que trae
                 // el evento (`outer_size()` puede estar desactualizado): anclado a la
-                // esquina, se recalcula; con una posición elegida, se deja donde está
+                // esquina, se recalcula; con una posición elegida o durante un arrastre (el
+                // primero desde la esquina todavía no guardó nada), se deja donde está
                 // mientras se pueda agarrar.
                 WindowEvent::ScaleFactorChanged { new_inner_size, .. } => {
-                    if saved_position(window).is_some() {
+                    let moving = window
+                        .try_state::<PositionSaver>()
+                        .is_some_and(|saver| saver.moving());
+                    if moving || saved_position(window).is_some() {
                         window::keep_reachable(window, *new_inner_size)
                     } else {
                         window::position_top_right_with_size(window, *new_inner_size)
