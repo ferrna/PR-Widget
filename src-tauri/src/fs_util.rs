@@ -48,7 +48,7 @@ pub fn read_json<T: DeserializeOwned>(
         Err(reason) => {
             let backup = backup_path(path);
             eprintln!(
-                "[pr-widget] {label} es inválido ({reason}); se respalda en {} y se usan los valores por defecto",
+                "[pr-widget] no se pudo interpretar {label} ({reason}); se respalda en {} y se usan los valores por defecto",
                 backup.display()
             );
             if let Err(err) = fs::rename(path, &backup) {

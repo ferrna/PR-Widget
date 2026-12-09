@@ -71,7 +71,8 @@ pub enum LookupResult {
 pub struct Reconciled {
     /// Estado nuevo.
     pub state: TrackerState,
-    /// Eventos, en orden de clave.
+    /// Eventos: primero los de los PRs observados, después los de los desaparecidos y al
+    /// final los del tope de cerradas (cada grupo en orden de clave).
     pub events: Vec<TrackerEvent>,
 }
 
