@@ -187,7 +187,8 @@ pr-widget/
 - **Posición**: `x = wa.x + wa.width − ancho − margen`, `y = wa.y + margen` usando `primary_monitor().work_area()` en píxeles físicos. Se recalcula en `ScaleFactorChanged`, cuando cambia el alto del contenido y con un chequeo periódico liviano (cada 30 s) para cambios de monitor/resolución.
 - **Capa**: modo `Fondo` → `set_always_on_top(false)` + `set_always_on_bottom(true)` y se re-aplica al perder el foco (workaround #9597). Modo `Encima` → `set_always_on_bottom(false)` + `set_always_on_top(true)`.
 - **macOS**: sin ícono en el Dock (activation policy `Accessory`, a verificar en el Hito 0), `visibleOnAllWorkspaces:true` para que aparezca en todos los Spaces; el acceso a la app es por el ícono de la barra de menús.
-- **Tray / barra de menús**: Mostrar/ocultar widget · Actualizar ahora · Configuración · Salir.
+- **Siempre presente**: el widget no se puede cerrar ni ocultar (se ignora `CloseRequested`: Alt+F4, "Cerrar ventana" de la barra de tareas). La idea es que los PRs pendientes de revisión estén siempre a la vista. La única salida es "Salir" en el tray.
+- **Tray / barra de menús**: Actualizar ahora · Configuración · Salir (sin opción de ocultar el widget).
 
 ### Flujo de sincronización (poller)
 

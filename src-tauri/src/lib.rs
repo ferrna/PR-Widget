@@ -30,6 +30,12 @@ pub fn run() {
                 return;
             }
             let result = match event {
+                // El widget no se cierra (Alt+F4, "Cerrar ventana" en la barra de tareas):
+                // tiene que quedar a la vista. Solo se sale desde el tray (Hito 5).
+                WindowEvent::CloseRequested { api, .. } => {
+                    api.prevent_close();
+                    Ok(())
+                }
                 // Al perder el foco se reafirma la capa (tauri#9597).
                 WindowEvent::Focused(false) => {
                     window::apply_layer(window, window.state::<LayerState>().get())
