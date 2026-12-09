@@ -28,10 +28,10 @@
       "documento": "plans/widget-ui-sistema-revision.md"
     },
     "proxy": {
-      "estado": "pendiente",
-      "pasos_documentados": 0,
-      "archivos_a_modificar": 0,
-      "gaps_cubiertos": "0/17",
+      "estado": "completada",
+      "pasos_documentados": 33,
+      "archivos_a_modificar": 34,
+      "gaps_cubiertos": "17/17",
       "documento": "plans/widget-ui-sistema-proxy.md"
     },
     "implementacion": {
