@@ -43,6 +43,7 @@ export function settingsView(overrides: Partial<SettingsView> = {}): SettingsVie
     pollIntervals: [1, 2, 5, 10],
     watchedRepos: [],
     maxWatchedRepos: 50,
+    notifications: { enabled: true, reviewRequested: true, changesRequested: true, closed: true },
     ...overrides,
   };
 }

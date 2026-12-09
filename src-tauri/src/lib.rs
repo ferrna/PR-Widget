@@ -6,13 +6,16 @@ mod credentials;
 mod dto;
 mod error;
 mod fs_util;
+mod notify;
 mod poller;
 mod settings;
 mod tracker;
 mod window;
 
 use tauri::{Manager, Runtime, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
 
+use crate::notify::NotifyState;
 use crate::poller::PollerState;
 use crate::settings::{SETTINGS_FILE, SettingsState};
 use crate::tracker::model::TRACKER_FILE;
@@ -23,6 +26,8 @@ use crate::window::{LayerMode, WIDGET_LABEL};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        // Solo se usa desde Rust: ninguna capability habilita sus comandos al frontend.
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join(SETTINGS_FILE);
             let settings = SettingsState::load(settings_path);
@@ -31,6 +36,15 @@ pub fn run() {
             let tracker_path = app.path().app_data_dir()?.join(TRACKER_FILE);
             app.manage(TrackerStore::load(tracker_path));
             app.manage(PollerState::default());
+            app.manage(NotifyState::default());
+            let handle = app.handle().clone();
+            app.notification().on_action(move |performed| {
+                if performed.action_id() == "tap"
+                    && let Some(notification) = performed.notification()
+                {
+                    notify::handle_click(&handle, notification.id());
+                }
+            })?;
 
             let widget = window::widget_window(app.handle())?;
             // Si no se puede ubicar, se muestra igual donde la deje el sistema en vez de

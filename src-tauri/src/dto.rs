@@ -10,7 +10,9 @@ use ts_rs::TS;
 
 use crate::bitbucket::models::{Repository, RepositoryPage, Workspace};
 use crate::bitbucket::split_full_name;
-use crate::settings::{MAX_WATCHED_REPOS, POLL_INTERVALS_MINUTES, Settings, WatchedRepo};
+use crate::settings::{
+    MAX_WATCHED_REPOS, NotificationPrefs, POLL_INTERVALS_MINUTES, Settings, WatchedRepo,
+};
 use crate::tracker::view::PrCard;
 use crate::window::LayerMode;
 
@@ -116,6 +118,8 @@ pub struct SettingsView {
     pub watched_repos: Vec<WatchedRepo>,
     /// Máximo de repositorios seguidos.
     pub max_watched_repos: u32,
+    /// Notificaciones del sistema.
+    pub notifications: NotificationPrefs,
 }
 
 impl From<&Settings> for SettingsView {
@@ -126,6 +130,7 @@ impl From<&Settings> for SettingsView {
             poll_intervals: POLL_INTERVALS_MINUTES.to_vec(),
             watched_repos: settings.watched_repos.clone(),
             max_watched_repos: u32::try_from(MAX_WATCHED_REPOS).unwrap_or(u32::MAX),
+            notifications: settings.notifications,
         }
     }
 }
@@ -142,6 +147,9 @@ pub struct SettingsPatch {
     /// Repositorios seguidos (reemplaza la lista).
     #[ts(optional)]
     pub watched_repos: Option<Vec<WatchedRepo>>,
+    /// Notificaciones (reemplaza todas las preferencias).
+    #[ts(optional)]
+    pub notifications: Option<NotificationPrefs>,
 }
 
 impl SettingsPatch {
@@ -152,6 +160,9 @@ impl SettingsPatch {
         }
         if let Some(repos) = self.watched_repos {
             settings.watched_repos = repos;
+        }
+        if let Some(notifications) = self.notifications {
+            settings.notifications = notifications;
         }
     }
 }
@@ -256,6 +267,29 @@ mod tests {
 
         assert_eq!(settings.poll_interval_minutes, 5);
         assert!(settings.watched_repos.is_empty());
+    }
+
+    #[test]
+    fn el_parche_reemplaza_las_preferencias_de_notificaciones() {
+        let mut settings = Settings::default();
+        let patch: SettingsPatch = serde_json::from_value(serde_json::json!({
+            "notifications": {
+                "enabled": true,
+                "reviewRequested": false,
+                "changesRequested": true,
+                "closed": false
+            }
+        }))
+        .unwrap();
+
+        patch.apply(&mut settings);
+
+        assert!(!settings.notifications.review_requested);
+        assert!(!settings.notifications.closed);
+        assert_eq!(
+            settings.poll_interval_minutes,
+            Settings::default().poll_interval_minutes
+        );
     }
 
     #[test]

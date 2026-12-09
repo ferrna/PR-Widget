@@ -172,8 +172,9 @@ impl TrackedPr {
     }
 }
 
-/// Evento de dominio que produce la reconciliación. Es el punto de extensión de las
-/// notificaciones de la v2.
+/// Evento de dominio que produce la reconciliación. Alimenta las notificaciones
+/// (`notify::plan`): por eso los eventos que pueden notificar llevan el rol del usuario,
+/// calculado **antes** de que el PR salga del estado.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum TrackerEvent {
@@ -185,6 +186,28 @@ pub enum TrackerEvent {
         title: String,
         /// Repositorio.
         repo_full_name: String,
+        /// Si soy el autor.
+        is_author: bool,
+        /// Si soy revisor.
+        is_reviewer: bool,
+        /// Si es borrador (todavía no pide revisión).
+        draft: bool,
+        /// Última actualización (reloj de Bitbucket): distingue un PR que se acaba de
+        /// asignar de uno viejo que aparece porque se empezó a seguir su repo.
+        updated_on: DateTime<Utc>,
+    },
+    /// Un PR seguido dejó de ser borrador.
+    ReadyForReview {
+        /// Clave.
+        key: PrKey,
+        /// Título.
+        title: String,
+        /// Repositorio.
+        repo_full_name: String,
+        /// Si soy el autor.
+        is_author: bool,
+        /// Si soy revisor.
+        is_reviewer: bool,
     },
     /// Cambió algo visible de una tarjeta.
     Updated {
@@ -199,6 +222,10 @@ pub enum TrackerEvent {
         title: String,
         /// Nombres de quienes pidieron cambios.
         by: Vec<String>,
+        /// Si soy el autor.
+        is_author: bool,
+        /// Si soy revisor.
+        is_reviewer: bool,
     },
     /// Un PR quitado volvió porque pidieron cambios (R6).
     Reappeared {
@@ -208,6 +235,10 @@ pub enum TrackerEvent {
         title: String,
         /// Nombres de quienes pidieron cambios.
         by: Vec<String>,
+        /// Si soy el autor.
+        is_author: bool,
+        /// Si soy revisor.
+        is_reviewer: bool,
     },
     /// Se mergeó (la tarjeta desaparece).
     Merged {
@@ -215,6 +246,8 @@ pub enum TrackerEvent {
         key: PrKey,
         /// Título.
         title: String,
+        /// Si era el autor.
+        is_author: bool,
     },
     /// Se rechazó (la tarjeta queda cerrada).
     Declined {
@@ -222,6 +255,8 @@ pub enum TrackerEvent {
         key: PrKey,
         /// Título.
         title: String,
+        /// Si soy el autor.
+        is_author: bool,
     },
     /// Dejó de seguirse (ya no soy revisor, repo des-configurado, sin acceso, oculto y
     /// rechazado, o descartado por el tope de cerradas).

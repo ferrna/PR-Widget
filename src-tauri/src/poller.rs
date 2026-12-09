@@ -27,8 +27,9 @@ use crate::bitbucket::models::PullRequestState;
 use crate::credentials::{CredentialStore, KeyringStore};
 use crate::dto::{Snapshot, SyncPhase, SyncStatus};
 use crate::error::{AppError, AppResult};
+use crate::notify;
 use crate::settings::{SettingsState, WatchedRepo};
-use crate::tracker::model::pr_key;
+use crate::tracker::model::{TrackerEvent, pr_key};
 use crate::tracker::reconcile::{
     LookupResult, Observation, needs_build_refresh, pending_lookups, summarize_builds,
 };
@@ -67,6 +68,9 @@ pub struct PollerState {
     wake: Notify,
     status: Mutex<SyncStatus>,
     client: Mutex<ClientSlot>,
+    /// Inicio del último ciclo exitoso y la generación de credenciales con la que corrió:
+    /// es la referencia de las notificaciones (ver [`notify::plan`]).
+    last_success: Mutex<Option<(u64, DateTime<Utc>)>>,
 }
 
 impl Default for PollerState {
@@ -75,6 +79,7 @@ impl Default for PollerState {
             wake: Notify::new(),
             status: Mutex::new(SyncStatus::initial()),
             client: Mutex::new(ClientSlot::default()),
+            last_success: Mutex::new(None),
         }
     }
 }
@@ -121,6 +126,18 @@ impl PollerState {
 
     fn is_current(&self, generation: u64) -> bool {
         lock(&self.client).generation == generation
+    }
+
+    /// Registra un ciclo exitoso que empezó en `started` y devuelve el inicio del anterior
+    /// **con las mismas credenciales**. `None` en el primer ciclo de la ejecución y en el
+    /// primero después de cambiar de cuenta: esos ciclos no notifican.
+    fn record_success(&self, generation: u64, started: DateTime<Utc>) -> Option<DateTime<Utc>> {
+        let mut last = lock(&self.last_success);
+        let previous = last
+            .filter(|(known, _)| *known == generation)
+            .map(|(_, at)| at);
+        *last = Some((generation, started));
+        previous
     }
 }
 
@@ -211,14 +228,14 @@ fn log_source_error(kind: &str, err: &AppError) {
 }
 
 /// Resumen de un ciclo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CycleReport {
     /// Fuentes consultadas (workspaces + repos seguidos).
     pub sources: usize,
     /// Fuentes con error (incluidas las que respondieron 403/404).
     pub failed_sources: usize,
-    /// Eventos de dominio producidos.
-    pub events: usize,
+    /// Eventos de dominio producidos (alimentan las notificaciones).
+    pub events: Vec<TrackerEvent>,
 }
 
 /// Un ciclo completo:
@@ -328,7 +345,7 @@ pub(crate) async fn run_cycle(
     Ok(Some(CycleReport {
         sources: workspaces.len() + watched.len(),
         failed_sources,
-        events: events.len(),
+        events,
     }))
 }
 
@@ -386,14 +403,23 @@ async fn sync_once<R: Runtime>(app: &AppHandle<R>) -> (Outcome, SyncPhase, Optio
             });
             emit_snapshot(app);
             let store = app.state::<TrackerStore>();
-            run_cycle(
+            let started = Utc::now();
+            let result = run_cycle(
                 &client,
                 &store,
                 &account.uuid,
                 &settings.watched_repos,
                 || poller.is_current(generation),
             )
-            .await
+            .await;
+            if let Ok(Some(report)) = &result
+                && let Some(since) = poller.record_success(generation, started)
+            {
+                // Preferencias actuales: pueden haber cambiado durante el ciclo.
+                let prefs = app.state::<SettingsState>().current().notifications;
+                notify::deliver(app, notify::plan(&report.events, &prefs, since));
+            }
+            result
         }
         Err(err) => Err(err),
     };
@@ -402,7 +428,9 @@ async fn sync_once<R: Runtime>(app: &AppHandle<R>) -> (Outcome, SyncPhase, Optio
         Ok(Some(report)) => {
             eprintln!(
                 "[pr-widget] sincronización: {} eventos, {} de {} fuentes con error",
-                report.events, report.failed_sources, report.sources
+                report.events.len(),
+                report.failed_sources,
+                report.sources
             );
             let message = (report.failed_sources > 0).then(|| {
                 format!(
@@ -613,13 +641,25 @@ mod tests {
             .unwrap();
 
         assert_eq!(
-            report,
-            CycleReport {
-                sources: 2,
-                failed_sources: 0,
-                events: 2
-            }
+            (report.sources, report.failed_sources, report.events.len()),
+            (2, 0, 2)
         );
+        // Los eventos llevan el rol: lo necesitan las notificaciones.
+        assert!(report.events.iter().any(|event| matches!(
+            event,
+            TrackerEvent::Added {
+                is_author: true,
+                ..
+            }
+        )));
+        assert!(report.events.iter().any(|event| matches!(
+            event,
+            TrackerEvent::Added {
+                is_author: false,
+                is_reviewer: true,
+                ..
+            }
+        )));
         let state = store.snapshot();
         let mine = &state.prs[&pr_key(REPO_WEB, 7)];
         assert!(mine.is_author);
@@ -707,7 +747,7 @@ mod tests {
             .unwrap()
             .unwrap();
 
-        assert_eq!(report.events, 1);
+        assert_eq!(report.events.len(), 1);
         assert!(store.snapshot().prs.is_empty());
     }
 
@@ -881,6 +921,19 @@ mod tests {
             report.failed_sources,
             view::cards(&store.snapshot()).len()
         );
+    }
+
+    #[test]
+    fn el_primer_ciclo_y_el_primero_con_otra_cuenta_no_tienen_referencia() {
+        let poller = PollerState::default();
+        let t = |minutes| Utc::now() + chrono::Duration::minutes(minutes);
+        let (first, second, third) = (t(0), t(2), t(4));
+
+        assert_eq!(poller.record_success(0, first), None);
+        assert_eq!(poller.record_success(0, second), Some(first));
+        // Credenciales nuevas (otra generación): vuelve a empezar.
+        assert_eq!(poller.record_success(1, third), None);
+        assert_eq!(poller.record_success(1, t(6)), Some(third));
     }
 
     #[tokio::test]

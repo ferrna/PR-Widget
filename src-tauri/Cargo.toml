@@ -38,6 +38,9 @@ tokio = { version = "1", features = ["sync", "time", "macros"] }
 ts-rs = { version = "12", features = ["chrono-impl"] }
 # Abre los PRs en el navegador. Se usa solo desde Rust: el frontend no tiene el permiso.
 tauri-plugin-opener = "2.7"
+# Notificaciones del sistema, solo desde Rust (sin permisos para el frontend). Desde
+# 2.8 reporta el clic en escritorio (`on_action`, acción `tap`).
+tauri-plugin-notification = "2.8"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

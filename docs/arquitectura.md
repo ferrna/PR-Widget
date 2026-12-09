@@ -167,6 +167,7 @@ pr-widget/
 │     ├─ window.rs            # posición top-right, capa, alto, reposicionamiento
 │     ├─ tray.rs              # icono de bandeja/menú
 │     ├─ poller.rs            # loop de sincronización, backoff, refresco manual
+│     ├─ notify.rs            # notificaciones: qué avisar (puro), entrega y clic
 │     ├─ bitbucket/
 │     │  ├─ mod.rs            # validación de slugs y uuids antes de armar URLs
 │     │  ├─ client.rs         # reqwest + rustls, Bearer, paginación segura, ETag, límites, errores
@@ -210,7 +211,7 @@ Cada ciclo (intervalo configurable: 1, 2 (por defecto), 5 o 10 min; también al 
    - `DECLINED` / `SUPERSEDED` → queda como tarjeta cerrada "Rechazado", sin volver a consultarse (R7).
    - `OPEN` pero ya no soy revisor → se elimina.
    - `404/403` (repo borrado o sin acceso) → se elimina.
-6. **Reconciliar** (función pura) → nuevo `TrackerState` + lista de eventos de dominio (`Added`, `Updated`, `ChangesRequested`, `Reappeared`, `Merged`, `Declined`, `Removed`). **Los eventos son el punto de extensión para las notificaciones de la v2 (R12).**
+6. **Reconciliar** (función pura) → nuevo `TrackerState` + lista de eventos de dominio (`Added`, `ReadyForReview`, `Updated`, `ChangesRequested`, `Reappeared`, `Merged`, `Declined`, `Removed`). Los que pueden notificar llevan el rol del usuario (autor/revisor). **Alimentan las notificaciones (R12, ver más abajo).**
 7. Persistir (escritura atómica) y emitir `snapshot://updated` al frontend.
 
 **Presupuesto de cuota** (ejemplo: 2 workspaces + 10 repos, cada 2 min): (2 + 10) × 30 = **360 req/h** + detalles ocasionales, contra 1.000/h. El selector de repos mostrará la **estimación en vivo** y advertirá por encima de ~600 req/h (la cuota es por usuario y la comparten otras herramientas que use la misma cuenta).
@@ -231,6 +232,25 @@ Cada ciclo (intervalo configurable: 1, 2 (por defecto), 5 o 10 min; también al 
 - Un `403`/`404` en el listado de un repo cuenta como "respondió sin PRs" (repo borrado o sin acceso). Cualquier otro error marca solo esa fuente como fallida: sus PRs quedan como estaban.
 - La espera se hace en tramos de 30 s contra la hora del sistema: después de una suspensión, el ciclo atrasado corre apenas la PC despierta.
 - Los logs solo muestran conteos y códigos de error: nunca títulos, nombres de repos ni el token.
+
+### Notificaciones (R12, Hito 4b)
+
+Después de cada ciclo exitoso, `notify::plan` (función pura) decide qué avisar a partir de los eventos, y `notify::deliver` lo muestra con `tauri-plugin-notification` (solo desde Rust: ninguna capability lo habilita al frontend).
+
+| Aviso                             | Evento                           | Condición                      |
+| --------------------------------- | -------------------------------- | ------------------------------ |
+| "Nuevo PR para revisar"           | `Added`                          | Revisor, no autor, no borrador |
+| "PR listo para revisar"           | `ReadyForReview`                 | Revisor, no autor              |
+| "Volvió un PR que habías quitado" | `Reappeared`                     | Revisor, no autor              |
+| "Piden cambios en tu PR"          | `ChangesRequested`, `Reappeared` | Autor                          |
+| "Tu PR se mergeó / se rechazó"    | `Merged`, `Declined`             | Autor                          |
+
+- **Sin ráfagas:** el primer ciclo de la ejecución y el primero después de cambiar de cuenta no avisan. Un `Added` solo avisa si el PR se actualizó después del inicio del ciclo exitoso anterior (con 5 min de margen por desfase de relojes): así no avisan los PRs viejos que aparecen al seguir un repo o cuando una fuente que fallaba vuelve a responder.
+- **Agrupado:** con más de 3 avisos en un ciclo, uno solo: "5 novedades en tus PRs" + desglose.
+- **Preferencias:** interruptor general y uno por tipo (`Settings.notifications`), todos encendidos por defecto.
+- **Clic:** el aviso solo lleva un número; Rust lo resuelve (`NotifyState`, últimos 50) y abre la URL **guardada** del PR con la misma validación que `open_pr`, o trae el widget al frente (resumen, PR mergeado). En Windows el clic se reporta solo mientras el aviso está en pantalla, no desde el centro de notificaciones.
+- **Desarrollo en Windows:** sin instalar, los avisos salen con el nombre y el ícono de PowerShell.
+- **Privacidad:** los títulos de los PRs quedan en el centro de notificaciones del sistema (los mismos datos que muestra el widget). Los logs no los incluyen.
 
 ### Reglas de las tarjetas (dominio)
 
@@ -344,7 +364,7 @@ Repo **público** recomendado: GitHub Actions es gratis e ilimitado en repos pú
 | D4  | **Solo Bearer** (validado contra la API real)                                                                                                       | Basic: funciona pero obliga a pedir y guardar el email; sin beneficio.                                                          |
 | D5  | **Polling con un único loop y refresco manual por `Notify`**                                                                                        | Webhooks + relay: requiere servidor y admin de repos. Timers múltiples: riesgo de ciclos concurrentes.                          |
 | D6  | **Participantes dentro del listado (`fields=+values.participants`), builds solo cuando cambia `updated_on` o hay build en curso, y caché ETag/304** | Pedir el detalle y los builds de cada PR en cada ciclo: multiplica la cuota.                                                    |
-| D7  | **Reconciliación como función pura que devuelve eventos**                                                                                           | Lógica dentro del poller: difícil de testear; los eventos alimentan las notificaciones de la v2.                                |
+| D7  | **Reconciliación como función pura que devuelve eventos**                                                                                           | Lógica dentro del poller: difícil de testear; los eventos alimentan las notificaciones (R12).                                   |
 | D8  | **Clave de PR = `repository.uuid#id`**                                                                                                              | `workspace/slug#id`: cambia si se renombra el repo.                                                                             |
 | D9  | **Posición calculada a mano con `primary_monitor().work_area()`**                                                                                   | `tauri-plugin-positioner`: usa el monitor actual y no respeta barra de tareas/menú. `window-state`: restauraría otra posición.  |
 | D10 | **Dos ventanas (widget y settings) con capabilities separadas**                                                                                     | Configuración dentro del widget: ventana diminuta, sin foco, y mezcla permisos sensibles con la vista siempre visible.          |
@@ -368,6 +388,7 @@ Repo **público** recomendado: GitHub Actions es gratis e ilimitado en repos pú
 | **2. Núcleo Rust**                   | `error`, `credentials`, `settings`, `bitbucket/*` con tests (wiremock)                                                                                                                                                                                                             | `cargo test` cubre paginación segura, errores y auth                                 |
 | **3. Tracker**                       | `tracker/*` (modelo, reconcile, view, store) con tests de todas las reglas                                                                                                                                                                                                         | Tests de cada fila de la tabla de reglas                                             |
 | **4. Poller + IPC**                  | `poller`, `commands`, eventos, `ts-rs`                                                                                                                                                                                                                                             | Snapshot real llega al frontend                                                      |
+| **4b. Notificaciones**               | Eventos con rol, `notify` (plan puro + entrega con `tauri-plugin-notification`), preferencias, clic que abre el PR                                                                                                                                                                 | Tests del plan de avisos + pruebas manuales N1–N9                                    |
 | **5. Ventanas y sistema**            | `window` (capa, alto, reposicionamiento), tray, single-instance, autostart, Dock en macOS                                                                                                                                                                                          | Checklist manual Windows/macOS                                                       |
 | **6. UI widget**                     | Header, tarjetas, colapsar, modal de quitar, banners, estados vacíos                                                                                                                                                                                                               | Tests Vitest + revisión visual                                                       |
 | **7. UI configuración**              | Credenciales, selector de repos con estimación de cuota, preferencias                                                                                                                                                                                                              | Tests Vitest + flujo completo manual                                                 |

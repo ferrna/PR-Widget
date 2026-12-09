@@ -298,6 +298,10 @@ fn upsert_open(
             key: key.clone(),
             title: card.title.clone(),
             repo_full_name: card.repo_full_name.clone(),
+            is_author: card.is_author,
+            is_reviewer: card.is_reviewer,
+            draft: card.draft,
+            updated_on: card.updated_on,
         });
         next.prs.insert(key.clone(), card);
         return;
@@ -320,6 +324,8 @@ fn upsert_open(
                 key: key.clone(),
                 title: card.title.clone(),
                 by,
+                is_author: card.is_author,
+                is_reviewer: card.is_reviewer,
             });
         }
     } else {
@@ -331,11 +337,22 @@ fn upsert_open(
         if card != *old {
             events.push(TrackerEvent::Updated { key: key.clone() });
         }
+        if old.draft && !card.draft {
+            events.push(TrackerEvent::ReadyForReview {
+                key: key.clone(),
+                title: card.title.clone(),
+                repo_full_name: card.repo_full_name.clone(),
+                is_author: card.is_author,
+                is_reviewer: card.is_reviewer,
+            });
+        }
         if !by.is_empty() {
             events.push(TrackerEvent::ChangesRequested {
                 key: key.clone(),
                 title: card.title.clone(),
                 by,
+                is_author: card.is_author,
+                is_reviewer: card.is_reviewer,
             });
         }
     }
@@ -351,10 +368,11 @@ fn apply_closed(
 ) {
     let closed_state = match pr.state {
         PullRequestState::Merged => {
-            if next.prs.remove(key).is_some() {
+            if let Some(old) = next.prs.remove(key) {
                 events.push(TrackerEvent::Merged {
                     key: key.clone(),
                     title: pr.title.clone(),
+                    is_author: old.is_author,
                 });
             }
             return;
@@ -373,6 +391,7 @@ fn apply_closed(
         remove(next, events, key);
         return;
     }
+    let old_is_author = old.is_author;
     let mut card = tracked_from_api(pr, closed_state, old.is_author, old.is_reviewer);
     card.build = old.build;
     card.collapsed = old.collapsed;
@@ -383,6 +402,7 @@ fn apply_closed(
         events.push(TrackerEvent::Declined {
             key: key.clone(),
             title: pr.title.clone(),
+            is_author: old_is_author,
         });
     } else if changed {
         events.push(TrackerEvent::Updated { key: key.clone() });
@@ -658,7 +678,11 @@ mod tests {
             vec![TrackerEvent::Added {
                 key,
                 title: "PR 1".into(),
-                repo_full_name: "acme/web".into()
+                repo_full_name: "acme/web".into(),
+                is_author: false,
+                is_reviewer: true,
+                draft: false,
+                updated_on: at(0),
             }]
         );
     }
@@ -779,7 +803,9 @@ mod tests {
             vec![TrackerEvent::Reappeared {
                 key,
                 title: "PR 1".into(),
-                by: vec!["Carla Ruiz".into()]
+                by: vec!["Carla Ruiz".into()],
+                is_author: false,
+                is_reviewer: true,
             }]
         );
     }
@@ -849,7 +875,9 @@ mod tests {
                 TrackerEvent::ChangesRequested {
                     key,
                     title: "PR 1".into(),
-                    by: vec!["Carla Ruiz".into()]
+                    by: vec!["Carla Ruiz".into()],
+                    is_author: false,
+                    is_reviewer: true,
                 }
             ]
         );
@@ -893,11 +921,13 @@ mod tests {
             vec![
                 TrackerEvent::Merged {
                     key: visible,
-                    title: "PR 1".into()
+                    title: "PR 1".into(),
+                    is_author: false,
                 },
                 TrackerEvent::Merged {
                     key: oculto,
-                    title: "PR 2".into()
+                    title: "PR 2".into(),
+                    is_author: false,
                 },
             ]
         );
@@ -931,7 +961,8 @@ mod tests {
             result.events,
             vec![TrackerEvent::Declined {
                 key: key.clone(),
-                title: "PR 1".into()
+                title: "PR 1".into(),
+                is_author: false,
             }]
         );
         assert!(pending_lookups(&result.state, &o).is_empty());
@@ -1203,6 +1234,56 @@ mod tests {
         assert_eq!(
             summarize_builds(&[status(BuildState::Stopped, "a", 0)]),
             BuildSummary::Stopped
+        );
+    }
+
+    // --- Datos para las notificaciones ---
+
+    #[test]
+    fn borrador_que_pasa_a_listo_emite_ready_for_review() {
+        let key = pr_key(REPO_WEB, 1);
+        let mut pr = tracked(REPO_WEB, 1, 0);
+        pr.draft = true;
+        let state = state_with(vec![pr]);
+        let mut o = obs();
+        o.reviewing.push(api_pr(REPO_WEB, 1, 5));
+
+        let result = run(&state, &o);
+
+        assert!(result.events.contains(&TrackerEvent::ReadyForReview {
+            key,
+            title: "PR 1".into(),
+            repo_full_name: "acme/web".into(),
+            is_author: false,
+            is_reviewer: true,
+        }));
+    }
+
+    #[test]
+    fn mergeado_lleva_el_rol_de_autor_del_estado_anterior() {
+        let key = pr_key(REPO_WEB, 1);
+        let mut pr = tracked(REPO_WEB, 1, 0);
+        pr.is_author = true;
+        pr.is_reviewer = false;
+        let state = state_with(vec![pr]);
+
+        let result = run_with_lookup(
+            &state,
+            &obs(),
+            &key,
+            LookupResult::Found(Box::new(with_state(
+                api_pr(REPO_WEB, 1, 9),
+                PullRequestState::Merged,
+            ))),
+        );
+
+        assert_eq!(
+            result.events,
+            vec![TrackerEvent::Merged {
+                key,
+                title: "PR 1".into(),
+                is_author: true,
+            }]
         );
     }
 }

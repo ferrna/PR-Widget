@@ -57,6 +57,33 @@ pub struct WatchedRepo {
     pub full_name: String,
 }
 
+/// Qué notificaciones del sistema se muestran. Todo encendido por defecto; un archivo
+/// guardado antes de que existieran carga los valores por defecto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct NotificationPrefs {
+    /// Interruptor general.
+    pub enabled: bool,
+    /// Me piden revisar (PR nuevo, listo para revisar o que reaparece).
+    pub review_requested: bool,
+    /// Piden cambios en un PR mío.
+    pub changes_requested: bool,
+    /// Un PR mío se mergeó o se rechazó.
+    pub closed: bool,
+}
+
+impl Default for NotificationPrefs {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            review_requested: true,
+            changes_requested: true,
+            closed: true,
+        }
+    }
+}
+
 /// Configuración de la app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -75,6 +102,8 @@ pub struct Settings {
     pub account: Option<Account>,
     /// Repositorios seguidos como revisor.
     pub watched_repos: Vec<WatchedRepo>,
+    /// Notificaciones del sistema.
+    pub notifications: NotificationPrefs,
 }
 
 impl Default for Settings {
@@ -87,6 +116,7 @@ impl Default for Settings {
             token_expires_on: None,
             account: None,
             watched_repos: Vec::new(),
+            notifications: NotificationPrefs::default(),
         }
     }
 }
@@ -238,6 +268,20 @@ mod tests {
         assert_eq!(settings.poll_interval_minutes, 2);
         assert!(!settings.autostart);
         assert!(settings.validate().is_ok());
+    }
+
+    #[test]
+    fn un_archivo_sin_preferencias_de_notificaciones_las_enciende_todas() {
+        let (_dir, path) = settings_path();
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, r#"{"version": 1, "pollIntervalMinutes": 5}"#).unwrap();
+
+        let (settings, unreadable) = load_or_default(&path);
+
+        assert!(!unreadable);
+        assert_eq!(settings.poll_interval_minutes, 5);
+        assert_eq!(settings.notifications, NotificationPrefs::default());
+        assert!(settings.notifications.enabled && settings.notifications.closed);
     }
 
     #[test]

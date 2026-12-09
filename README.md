@@ -2,7 +2,7 @@
 
 Widget de escritorio para **Windows** y **macOS** que mantiene a la vista, en la esquina superior derecha de la pantalla, los pull requests de **Bitbucket Cloud** que creaste o en los que sos revisor, hasta que se mergean.
 
-> **Estado:** en desarrollo, Hito 4 de 9 (sincronización con Bitbucket y ventana de configuración provisoria). El widget ya muestra la lista de PRs reales; las tarjetas definitivas llegan en el Hito 6. macOS está en **beta** hasta validarlo en hardware real (ver `docs/pruebas-manuales.md`).
+> **Estado:** en desarrollo, Hito 4b de 9 (sincronización con Bitbucket, notificaciones y ventana de configuración provisoria). El widget ya muestra la lista de PRs reales; las tarjetas definitivas llegan en el Hito 6. macOS está en **beta** hasta validarlo en hardware real (ver `docs/pruebas-manuales.md`).
 
 ## Qué hará
 
@@ -11,6 +11,7 @@ Widget de escritorio para **Windows** y **macOS** que mantiene a la vista, en la
 - Los PRs mergeados desaparecen solos. Uno quitado reaparece si te piden cambios.
 - Ventana detrás de las demás (capa de escritorio) o siempre encima, a elección.
 - Repos a seguir configurables. Polling liviano dentro del límite de la API.
+- Notificaciones del sistema cuando te piden revisar, cuando piden cambios en tu PR y cuando tu PR se mergea o se rechaza (se pueden apagar por tipo).
 
 ## Seguridad en pocas palabras
 

@@ -81,11 +81,17 @@ pub fn remove_pr(app: AppHandle, store: State<'_, TrackerStore>, key: String) ->
 /// Abre el PR en el navegador. La URL es la **guardada en Rust** para esa clave (nunca
 /// una que mande el frontend) y se valida antes de abrirla.
 #[tauri::command]
-pub fn open_pr(app: AppHandle, store: State<'_, TrackerStore>, key: String) -> AppResult<()> {
-    let raw = store
+pub fn open_pr(app: AppHandle, key: String) -> AppResult<()> {
+    open_tracked_pr(&app, &key)
+}
+
+/// Abre el PR seguido con esa clave (también desde el clic en una notificación).
+pub fn open_tracked_pr<R: Runtime>(app: &AppHandle<R>, key: &str) -> AppResult<()> {
+    let raw = app
+        .state::<TrackerStore>()
         .snapshot()
         .prs
-        .get(&key)
+        .get(key)
         .map(|pr| pr.url.clone())
         .ok_or_else(|| AppError::InvalidInput("la tarjeta no existe".to_owned()))?;
     let url = validate_pr_url(&raw)?;

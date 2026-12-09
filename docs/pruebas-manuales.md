@@ -45,6 +45,22 @@ Usar un token de prueba con los 4 scopes de solo lectura (ver README). Tener a m
 | S12 | Reaparición: **Quitar** un PR donde se es revisor (confirmar) y que el autor pida cambios | Vuelve a aparecer. Anotar si **comentar** en el PR también lo hace reaparecer (B5 del Hito 3: depende de si Bitbucket actualiza `participated_on`). |
 | S13 | Suspender la PC más que el intervalo y reanudar                                           | Sincroniza dentro de los 30 s siguientes al despertar.                                                                                              |
 
+## Notificaciones (Hito 4b)
+
+Con la app en marcha y sincronizada (S3). En `pnpm tauri dev` los avisos de Windows salen como "Windows PowerShell": es esperado; repetir N8 con la app instalada.
+
+| #   | Prueba                                                                                      | Esperado                                                                                                                                            |
+| --- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| N1  | Abrir la app con PRs ya asignados                                                           | **Ningún** aviso (el primer ciclo no avisa).                                                                                                        |
+| N2  | Que alguien te agregue como revisor en un PR (repo seguido) y pulsar **Actualizar**         | "Nuevo PR para revisar" con `repo: título`.                                                                                                         |
+| N3  | Crear un PR propio                                                                          | Sin aviso (sos el autor).                                                                                                                           |
+| N4  | Que un revisor pida cambios en un PR tuyo                                                   | "Piden cambios en tu PR" con su nombre. Si pide cambios en un PR donde solo sos revisor: sin aviso.                                                 |
+| N5  | Mergear un PR tuyo / rechazar otro                                                          | "Tu PR se mergeó" / "Tu PR se rechazó".                                                                                                             |
+| N6  | Seguir un repo nuevo que ya tiene PRs donde sos revisor                                     | Sin avisos por esos PRs viejos.                                                                                                                     |
+| N7  | Más de 3 novedades en un mismo ciclo (p. ej. intervalo de 10 min)                           | Un solo aviso: "N novedades en tus PRs" + desglose.                                                                                                 |
+| N8  | Clic en el aviso mientras está en pantalla                                                  | Abre el PR en el navegador (en el resumen o un mergeado: trae el widget al frente). Anotar si funciona con `pnpm tauri dev` y con la app instalada. |
+| N9  | Configuración → apagar "Piden cambios en un PR mío" y repetir N4; después apagar el general | Sin avisos de ese tipo; con el general apagado, ninguno (los demás quedan deshabilitados).                                                          |
+
 ## macOS (requiere un compañero con Mac)
 
 | #   | Prueba                                                            | Esperado                                                                                                                           |
