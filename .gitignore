@@ -1,0 +1,29 @@
+# Dependencias y builds
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.local
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor y sistema operativo
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.suo
+*.sw?
+
+# Secretos: nunca se versionan (tokens, claves de firma del updater, certificados)
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx

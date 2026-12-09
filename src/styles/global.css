@@ -1,0 +1,179 @@
+:root {
+  color-scheme: light dark;
+  --bg-panel: rgb(255 255 255 / 0.95);
+  --fg: #1f2328;
+  --fg-muted: #59636e;
+  --border: rgb(31 35 40 / 0.15);
+  --accent: #0c66e4;
+  --danger: #c9372c;
+  --danger-fg: #ffffff;
+  --radius: 10px;
+  --shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-panel: rgb(34 39 43 / 0.95);
+    --fg: #dee4ea;
+    --fg-muted: #9fadbc;
+    --border: rgb(222 228 234 / 0.16);
+    --accent: #579dff;
+    --danger: #f87168;
+    --danger-fg: #1d2125;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* La ventana es transparente: solo se ven los paneles. */
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+.widget {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100vh;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.widget__header,
+.panel {
+  padding: 10px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.widget__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.panel__title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.panel__error {
+  margin: 8px 0 0;
+  color: var(--danger);
+}
+
+.panel__hint {
+  margin: 8px 0 0;
+  color: var(--fg-muted);
+}
+
+.segmented {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.segmented__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.segmented:disabled .segmented__option {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.button {
+  padding: 6px 12px;
+  font: inherit;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.button:hover {
+  border-color: var(--accent);
+}
+
+.button:focus-visible,
+.segmented__option:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.button--danger {
+  color: var(--danger-fg);
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+.confirm-dialog {
+  width: min(320px, calc(100vw - 24px));
+  padding: 16px;
+  color: var(--fg);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.confirm-dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+
+.confirm-dialog__title {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.confirm-dialog__description {
+  margin: 0 0 14px;
+  color: var(--fg-muted);
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
