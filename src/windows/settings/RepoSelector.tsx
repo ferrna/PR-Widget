@@ -216,7 +216,7 @@ export function RepoSelector({ settings, onSettingsChange }: SettingsSectionProp
       {searched?.hasNext && results && (
         <button
           type="button"
-          className="button"
+          className="button checklist__more"
           disabled={pending}
           onClick={() => void load(searched.workspace, searched.query, searched.page + 1)}
         >

@@ -624,6 +624,21 @@ body {
   list-style: none;
 }
 
+.checklist__more {
+  margin-top: 12px;
+}
+
+/* Varias filas de casillas seguidas (una lista y casillas sueltas): el mismo espacio entre todas. */
+.checklist-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.checklist-group > .checklist {
+  margin: 0;
+}
+
 .checklist__option {
   display: flex;
   align-items: center;

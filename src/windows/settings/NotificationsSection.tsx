@@ -37,39 +37,41 @@ export function NotificationsSection({ settings, onSettingsChange }: SettingsSec
       <h2 id="notifications-title" className="panel__title">
         Notificaciones
       </h2>
-      <label className="checklist__option">
-        <input
-          type="checkbox"
-          checked={prefs.enabled}
-          disabled={saving}
-          onChange={(event) => void change({ ...prefs, enabled: event.target.checked })}
-        />
-        Mostrar notificaciones del sistema
-      </label>
-      <ul className="checklist" aria-label="Tipos de notificación">
-        {NOTIFICATION_KINDS.map(({ key, label }) => (
-          <li key={key}>
-            <label className="checklist__option">
-              <input
-                type="checkbox"
-                checked={prefs[key]}
-                disabled={saving || !prefs.enabled}
-                onChange={(event) => void change({ ...prefs, [key]: event.target.checked })}
-              />
-              {label}
-            </label>
-          </li>
-        ))}
-      </ul>
-      <label className="checklist__option">
-        <input
-          type="checkbox"
-          checked={prefs.sound}
-          disabled={saving || !prefs.enabled}
-          onChange={(event) => void change({ ...prefs, sound: event.target.checked })}
-        />
-        Reproducir sonido
-      </label>
+      <div className="checklist-group">
+        <label className="checklist__option">
+          <input
+            type="checkbox"
+            checked={prefs.enabled}
+            disabled={saving}
+            onChange={(event) => void change({ ...prefs, enabled: event.target.checked })}
+          />
+          Mostrar notificaciones del sistema
+        </label>
+        <ul className="checklist" aria-label="Tipos de notificación">
+          {NOTIFICATION_KINDS.map(({ key, label }) => (
+            <li key={key}>
+              <label className="checklist__option">
+                <input
+                  type="checkbox"
+                  checked={prefs[key]}
+                  disabled={saving || !prefs.enabled}
+                  onChange={(event) => void change({ ...prefs, [key]: event.target.checked })}
+                />
+                {label}
+              </label>
+            </li>
+          ))}
+        </ul>
+        <label className="checklist__option">
+          <input
+            type="checkbox"
+            checked={prefs.sound}
+            disabled={saving || !prefs.enabled}
+            onChange={(event) => void change({ ...prefs, sound: event.target.checked })}
+          />
+          Reproducir sonido
+        </label>
+      </div>
       <p className="panel__hint">
         No se avisa lo que ya estaba al abrir la app. El sonido suena una vez por actualización (en
         Windows, el de "Detención crítica"). Windows y macOS pueden silenciarlas (No molestar /
