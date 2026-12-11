@@ -56,8 +56,8 @@
       "compilacion_verificada": true
     },
     "bug_hunt": {
-      "estado": "pendiente",
-      "archivos_revisados": 0,
+      "estado": "completada",
+      "archivos_revisados": 3,
       "bugs_encontrados": 0,
       "bugs_por_severidad": {
         "critical": 0,
@@ -68,7 +68,7 @@
       }
     },
     "fix": {
-      "estado": "pendiente",
+      "estado": "completada",
       "bugs_corregidos": 0,
       "bugs_documentados_sin_corregir": 0,
       "commits_de_fix": 0
