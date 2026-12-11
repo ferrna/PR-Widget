@@ -24,6 +24,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level high
       - run: pnpm check
 
   rust:
@@ -62,6 +63,9 @@ jobs:
         working-directory: src-tauri
       - name: cargo test
         run: cargo test
+        working-directory: src-tauri
+      - name: cargo audit
+        run: cargo install cargo-audit --locked && cargo audit
         working-directory: src-tauri
       # `cargo test` regenera los tipos de TypeScript (ts-rs): tienen que estar commiteados.
       - name: bindings de TypeScript al día
