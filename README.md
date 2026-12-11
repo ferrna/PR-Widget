@@ -2,7 +2,7 @@
 
 Widget de escritorio para **Windows** y **macOS** que mantiene a la vista, en la esquina superior derecha de la pantalla, los pull requests de **Bitbucket Cloud** que creaste o en los que sos revisor, hasta que se mergean.
 
-> **Estado:** en desarrollo, Hitos 5, 6 y 7 de 9 (widget movible con tarjetas y modo compacto, ícono en la bandeja, notificaciones con sonido, configuración con la cuota estimada y el aviso de vencimiento del token, inicio con el sistema). Pendientes: endurecimiento de seguridad y distribución (instaladores). macOS está en **beta** hasta validarlo en hardware real (ver `docs/pruebas-manuales.md`).
+> **Estado:** v0.1.0 — funcional para Windows (x64). macOS está en **beta** hasta validarlo en hardware real (ver `docs/pruebas-manuales.md`). Descargar desde [Releases](https://github.com/ferrna/PR-Widget/releases/latest) o compilar desde el código.
 
 ## Qué hará
 
@@ -52,6 +52,19 @@ Widget de escritorio para **Windows** y **macOS** que mantiene a la vista, en la
 **Configuración:** token (con aviso antes de que venza), repositorios seguidos con la cuota de la API estimada, intervalo de sincronización, inicio con el sistema y notificaciones.
 
 <img src="docs/img/configuracion.png" alt="Ventana de configuración: token de Bitbucket, repositorios seguidos con la cuota estimada, general y notificaciones" width="420">
+
+## Descargar
+
+Ir a [**Releases**](https://github.com/ferrna/PR-Widget/releases/latest) y descargar el instalador:
+
+| SO                | Archivo                             | Notas                                                                        |
+| ----------------- | ----------------------------------- | ---------------------------------------------------------------------------- |
+| Windows (x64)     | `PR.Widget_<versión>_x64-setup.exe` | [Advertencia de SmartScreen](docs/instalacion-windows.md) la primera vez     |
+| macOS (universal) | `PR.Widget_<versión>_universal.dmg` | [Advertencia de Gatekeeper](docs/instalacion-macos.md) la primera vez (beta) |
+
+Las actualizaciones se instalan automáticamente.
+
+También se puede [compilar desde el código](#requisitos-para-compilar) para evitar las advertencias del SO.
 
 ## Seguridad en pocas palabras
 

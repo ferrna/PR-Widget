@@ -46,6 +46,10 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             None,
         ))
+        // Actualización automática: busca `latest.json` en GitHub Releases y lo verifica
+        // con la clave pública de `tauri.conf.json`. Sin la clave, el plugin no arranca
+        // (un build sin firma funciona igual, solo no se actualiza).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let settings_path = app.path().app_config_dir()?.join(SETTINGS_FILE);
             let settings = SettingsState::load(settings_path);

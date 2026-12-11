@@ -47,6 +47,9 @@ tauri-plugin-single-instance = "2.5"
 # Iniciar con el sistema (interruptor en Configuración). Solo desde Rust: el frontend no
 # tiene los permisos del plugin, usa los comandos `get_autostart` / `set_autostart`.
 tauri-plugin-autostart = "2.7"
+# Actualización automática firmada. Solo desde Rust: el frontend no tiene el permiso.
+# La clave pública está en `tauri.conf.json`; la privada en GitHub Secrets.
+tauri-plugin-updater = "2.14"
 
 # Ya es dependencia de Tauri: no suma otra versión.
 # - Orden de las ventanas para "Mostrar escritorio" (`desktop.rs`).

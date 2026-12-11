@@ -15,7 +15,7 @@ Usar **Security → Report a vulnerability** en este repositorio de GitHub (repo
 | Comandos sensibles desde una ventana   | Cada comando requiere un permiso explícito por ventana (capabilities de Tauri).                                                                                                             |
 | Apertura de URLs arbitrarias           | El frontend no puede abrir URLs. Rust abre solo links de PR ya validados (`https://bitbucket.org/`).                                                                                        |
 | Datos de PRs fuera de la app           | Las notificaciones del sistema muestran títulos de PRs, que quedan en el centro de notificaciones (se pueden apagar en Configuración). Los logs nunca incluyen títulos ni nombres de repos. |
-| Actualización o binario alterado       | Compilar desde el código, o descargar releases con `SHA256SUMS` y updater firmado (Hito 9).                                                                                                 |
+| Actualización o binario alterado       | Compilar desde el código, o descargar releases con `SHA256SUMS`. El updater verifica la firma Ed25519 antes de aplicar una actualización.                                                   |
 | Dependencias vulnerables               | Lockfiles versionados, Dependabot y auditorías en CI.                                                                                                                                       |
 
 ## Scopes del token

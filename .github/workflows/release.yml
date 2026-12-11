@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    name: Release (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: --bundles nsis
+          - platform: macos-15
+            args: --target universal-apple-darwin --bundles dmg
+    runs-on: ${{ matrix.platform }}
+    # macOS puede no conseguir runner: el release sale solo para Windows.
+    continue-on-error: ${{ startsWith(matrix.platform, 'macos') }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Build and publish
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'PR Widget ${{ github.ref_name }}'
+          releaseBody: |
+            Descargar el instalador del sistema operativo correspondiente.
+
+            En Windows, SmartScreen puede mostrar una advertencia: ver [guía de instalación](https://github.com/ferrna/PR-Widget/blob/main/docs/instalacion-windows.md).
+            En macOS, Gatekeeper puede bloquear la app: ver [guía de instalación](https://github.com/ferrna/PR-Widget/blob/main/docs/instalacion-macos.md).
+
+            Las actualizaciones posteriores se instalan automáticamente.
+          releaseDraft: false
+          prerelease: false
+          tauriScript: pnpm tauri
+          args: ${{ matrix.args }}
+
+  checksums:
+    name: SHA256SUMS
+    needs: release
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          mkdir -p assets
+          gh release download "$tag" --repo "${{ github.repository }}" --dir assets --pattern '*.exe' --pattern '*.dmg' --pattern '*.sig' --pattern '*.json' || true
+      - name: Generate SHA256SUMS
+        run: |
+          cd assets
+          if ls *.exe *.dmg 2>/dev/null | head -1 > /dev/null; then
+            sha256sum *.exe *.dmg 2>/dev/null | sort > SHA256SUMS
+            cat SHA256SUMS
+          else
+            echo "No installers found" > SHA256SUMS
+          fi
+      - name: Upload SHA256SUMS
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          gh release upload "$tag" assets/SHA256SUMS --repo "${{ github.repository }}" --clobber
