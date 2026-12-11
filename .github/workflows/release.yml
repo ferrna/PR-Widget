@@ -52,7 +52,12 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: 'PR Widget ${{ github.ref_name }}'
           releaseBody: |
-            Descargar el instalador del sistema operativo correspondiente.
+            ## Descargar
+
+            | SO | Archivo |
+            |---|---|
+            | **Windows** (x64) | `PR.Widget_<versión>_x64-setup.exe` |
+            | **macOS** (universal) | `PR.Widget_<versión>_universal.dmg` |
 
             En Windows, SmartScreen puede mostrar una advertencia: ver [guía de instalación](https://github.com/ferrna/PR-Widget/blob/main/docs/instalacion-windows.md).
             En macOS, Gatekeeper puede bloquear la app: ver [guía de instalación](https://github.com/ferrna/PR-Widget/blob/main/docs/instalacion-macos.md).
