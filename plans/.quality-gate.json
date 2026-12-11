@@ -1,63 +1,42 @@
 {
-  "tarea": "hito 8: endurecimiento de seguridad",
+  "tarea": "hito 9: distribución",
   "modo": "completo",
   "fases": {
     "revision": {
       "estado": "completada",
       "archivos_leidos": [
         "src-tauri/tauri.conf.json",
-        "src-tauri/capabilities/widget.json",
-        "src-tauri/capabilities/settings.json",
-        "src-tauri/build.rs",
         "src-tauri/Cargo.toml",
         "src-tauri/src/lib.rs",
-        "src-tauri/src/commands.rs",
-        "src-tauri/src/credentials.rs",
-        "src-tauri/src/bitbucket/client.rs",
-        "src-tauri/src/bitbucket/mod.rs",
-        "src-tauri/src/bitbucket/endpoints.rs",
-        "src-tauri/src/error.rs",
-        "src-tauri/src/settings.rs",
-        "src-tauri/src/fs_util.rs",
-        "src-tauri/src/window.rs",
-        "src-tauri/src/desktop.rs",
-        "src-tauri/src/sound.rs",
-        "src-tauri/src/notify.rs",
-        "src-tauri/src/tray.rs",
-        "src-tauri/src/poller.rs",
-        "src/main.tsx",
-        "src/ipc/commands.ts",
-        "index.html",
         ".github/workflows/ci.yml",
         ".github/dependabot.yml",
-        "docs/arquitectura.md"
+        "README.md",
+        "SECURITY.md",
+        "docs/arquitectura.md",
+        "docs/seguridad.md"
       ],
-      "total_archivos_leidos": 26,
+      "total_archivos_leidos": 9,
       "gaps_encontrados": 7,
-      "gaps_critical_high": 2,
-      "documento": "plans/hito8-endurecimiento-revision.md"
+      "gaps_critical_high": 3,
+      "documento": "plans/hito9-distribucion-revision.md"
     },
     "proxy": {
-      "estado": "completada",
-      "pasos_documentados": 5,
-      "archivos_a_modificar": 3,
-      "gaps_cubiertos": "3/7 (4 documentados sin corregir)",
-      "documento": "plans/hito8-endurecimiento-proxy.md"
+      "estado": "pendiente",
+      "pasos_documentados": 0,
+      "archivos_a_modificar": 0,
+      "gaps_cubiertos": "0/0",
+      "documento": "plans/hito9-distribucion-proxy.md"
     },
     "implementacion": {
-      "estado": "completada",
-      "archivos_modificados": [
-        ".github/workflows/ci.yml",
-        "docs/seguridad.md",
-        "docs/arquitectura.md"
-      ],
-      "total_archivos_modificados": 3,
-      "pasos_ejecutados": "5/5",
-      "compilacion_verificada": true
+      "estado": "pendiente",
+      "archivos_modificados": [],
+      "total_archivos_modificados": 0,
+      "pasos_ejecutados": "0/0",
+      "compilacion_verificada": false
     },
     "bug_hunt": {
-      "estado": "completada",
-      "archivos_revisados": 3,
+      "estado": "pendiente",
+      "archivos_revisados": 0,
       "bugs_encontrados": 0,
       "bugs_por_severidad": {
         "critical": 0,
@@ -68,7 +47,7 @@
       }
     },
     "fix": {
-      "estado": "completada",
+      "estado": "pendiente",
       "bugs_corregidos": 0,
       "bugs_documentados_sin_corregir": 0,
       "commits_de_fix": 0
