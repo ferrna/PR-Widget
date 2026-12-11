@@ -21,10 +21,10 @@
       "documento": "plans/hito9-distribucion-revision.md"
     },
     "proxy": {
-      "estado": "pendiente",
-      "pasos_documentados": 0,
-      "archivos_a_modificar": 0,
-      "gaps_cubiertos": "0/0",
+      "estado": "completada",
+      "pasos_documentados": 10,
+      "archivos_a_modificar": 8,
+      "gaps_cubiertos": "6/7 (G6 ya resuelto)",
       "documento": "plans/hito9-distribucion-proxy.md"
     },
     "implementacion": {
