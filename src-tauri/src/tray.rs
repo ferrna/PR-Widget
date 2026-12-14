@@ -2,11 +2,13 @@
 //! Es la única forma de salir de la app: el widget no se cierra ni aparece en la barra de
 //! tareas.
 //!
-//! - Clic izquierdo: trae el widget al frente.
-//! - Menú (clic derecho): Mostrar widget · Actualizar ahora · Configuración · Volver a la
-//!   esquina · Salir.
+//! - Clic izquierdo: muestra u oculta el widget (igual que el check del menú).
+//! - Menú (clic derecho): ☑ Mostrar widget · Actualizar ahora · Configuración · Volver a
+//!   la esquina · Salir.
 
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use std::sync::Mutex;
+
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -20,12 +22,17 @@ const SETTINGS: &str = "settings";
 const CORNER: &str = "corner";
 const QUIT: &str = "quit";
 
+/// Referencia al check "Mostrar widget" para actualizarlo desde otros módulos.
+pub struct ShowCheck<R: Runtime>(Mutex<CheckMenuItem<R>>);
+
 /// Crea el ícono de la bandeja. La app lo guarda: vive hasta que se sale.
 pub fn create<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let show_item = CheckMenuItem::with_id(app, SHOW, "Mostrar widget", true, true, None::<&str>)?;
+    app.manage(ShowCheck(Mutex::new(show_item.clone())));
     let menu = Menu::with_items(
         app,
         &[
-            &MenuItem::with_id(app, SHOW, "Mostrar widget", true, None::<&str>)?,
+            &show_item,
             &MenuItem::with_id(app, REFRESH, "Actualizar ahora", true, None::<&str>)?,
             &MenuItem::with_id(app, SETTINGS, "Configuración", true, None::<&str>)?,
             &MenuItem::with_id(app, CORNER, "Volver a la esquina", true, None::<&str>)?,
@@ -45,7 +52,7 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
                 ..
             } = event
             {
-                report(show_widget(tray.app_handle()));
+                report(toggle_widget(tray.app_handle()));
             }
         });
     if let Some(icon) = app.default_window_icon() {
@@ -57,10 +64,12 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
 
 fn handle_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     match id {
-        SHOW => report(show_widget(app)),
+        // `CheckMenuItem` ya invirtió el check antes de llegar acá.
+        SHOW => {
+            let checked = is_show_checked(app);
+            report(set_widget_visible(app, checked));
+        }
         REFRESH => app.state::<PollerState>().wake(),
-        // Se crea la ventana fuera del manejador del menú (en Windows, crear una ventana
-        // de forma síncrona desde el hilo principal puede trabarlo).
         SETTINGS => {
             let app = app.clone();
             tauri::async_runtime::spawn(async move {
@@ -73,8 +82,44 @@ fn handle_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     }
 }
 
-fn show_widget<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
-    window::bring_to_front(&window::widget_window(app)?)
+/// Toggle desde clic izquierdo: invierte la visibilidad y actualiza el check.
+fn toggle_widget<R: Runtime>(app: &AppHandle<R>) -> AppResult<()> {
+    let widget = window::widget_window(app)?;
+    let visible = widget.is_visible().unwrap_or(true);
+    let next = !visible;
+    set_show_check(app, next);
+    set_widget_visible(app, next)
+}
+
+fn set_widget_visible<R: Runtime>(app: &AppHandle<R>, visible: bool) -> AppResult<()> {
+    let widget = window::widget_window(app)?;
+    if visible {
+        window::bring_to_front(&widget)
+    } else {
+        widget.hide()?;
+        Ok(())
+    }
+}
+
+fn is_show_checked<R: Runtime>(app: &AppHandle<R>) -> bool {
+    let Some(state) = app.try_state::<ShowCheck<R>>() else {
+        return true;
+    };
+    state
+        .0
+        .lock()
+        .ok()
+        .and_then(|item| item.is_checked().ok())
+        .unwrap_or(true)
+}
+
+/// Actualiza el check de "Mostrar widget" (desde otros módulos, p.ej. Alt+F4).
+pub fn set_show_check<R: Runtime>(app: &AppHandle<R>, checked: bool) {
+    if let Some(state) = app.try_state::<ShowCheck<R>>()
+        && let Ok(item) = state.0.lock()
+    {
+        let _ = item.set_checked(checked);
+    }
 }
 
 fn report(result: AppResult<()>) {

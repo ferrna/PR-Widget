@@ -62,6 +62,7 @@ export function settingsView(overrides: Partial<SettingsView> = {}): SettingsVie
       warnAbove: 600,
       hourlyLimit: 1000,
     },
+    showOnDesktop: false,
     ...overrides,
   };
 }

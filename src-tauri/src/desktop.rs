@@ -139,12 +139,19 @@ pub fn watch<R: tauri::Runtime>(app: tauri::AppHandle<R>) {
                     continue;
                 };
                 let hwnd = hwnd.0 as win32::Hwnd;
-                let bottom = app
-                    .try_state::<SettingsState>()
-                    .is_some_and(|settings| settings.layer() == LayerMode::Bottom);
+                let settings = app.try_state::<SettingsState>();
+                let bottom = settings
+                    .as_ref()
+                    .is_some_and(|s| s.layer() == LayerMode::Bottom);
+                let show_on_desktop = settings
+                    .as_ref()
+                    .is_some_and(|s| s.show_on_desktop());
+                // Solo actúa si está en modo Fondo Y con "mostrar siempre en el
+                // escritorio" encendido; si no, el widget es una ventana normal.
+                let active = bottom && show_on_desktop;
                 let (next, action) = step(
                     mode,
-                    bottom,
+                    active,
                     win32::desktop_above(hwnd),
                     win32::foreground(hwnd),
                     Instant::now(),

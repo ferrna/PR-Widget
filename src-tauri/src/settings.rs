@@ -122,6 +122,10 @@ pub struct Settings {
     pub widget_position: Option<WidgetPosition>,
     /// Widget compacto (solo el logo y los contadores).
     pub compact: bool,
+    /// Si el widget queda fijo en el escritorio (visible sobre Win+D y otros
+    /// escritorios). Apagado por defecto: el widget se puede ocultar desde la
+    /// bandeja.
+    pub show_on_desktop: bool,
 }
 
 impl Default for Settings {
@@ -137,6 +141,7 @@ impl Default for Settings {
             notifications: NotificationPrefs::default(),
             widget_position: None,
             compact: false,
+            show_on_desktop: false,
         }
     }
 }
@@ -240,6 +245,11 @@ impl SettingsState {
     /// Posición guardada del widget (`None`: anclado a la esquina).
     pub fn widget_position(&self) -> Option<WidgetPosition> {
         self.lock().widget_position
+    }
+
+    /// Si el widget queda fijo en el escritorio.
+    pub fn show_on_desktop(&self) -> bool {
+        self.lock().show_on_desktop
     }
 
     /// Si el widget está compacto.

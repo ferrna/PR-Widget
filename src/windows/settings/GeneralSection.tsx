@@ -38,6 +38,15 @@ export function GeneralSection({ settings, onSettingsChange }: SettingsSectionPr
     }
   }
 
+  async function changeShowOnDesktop(enabled: boolean) {
+    setError(null);
+    try {
+      onSettingsChange(await updateSettings({ showOnDesktop: enabled }));
+    } catch (err) {
+      setError(errorMessage(err, 'No se pudo guardar la preferencia.'));
+    }
+  }
+
   async function changeAutostart(enabled: boolean) {
     setAutostartPending(true);
     setAutostartError(null);
@@ -78,6 +87,18 @@ export function GeneralSection({ settings, onSettingsChange }: SettingsSectionPr
           {error}
         </p>
       )}
+      <label className="checklist__option">
+        <input
+          type="checkbox"
+          checked={settings.showOnDesktop}
+          onChange={(event) => void changeShowOnDesktop(event.target.checked)}
+        />
+        Mostrar siempre en el escritorio
+      </label>
+      <p className="panel__hint">
+        El widget queda fijo en el escritorio, visible al hacer Win+D. Sin esto, se puede mostrar u
+        ocultar desde el ícono en la bandeja.
+      </p>
       <label className="checklist__option">
         <input
           type="checkbox"

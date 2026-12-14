@@ -18,4 +18,8 @@ watchedRepos?: Array<WatchedRepo>,
 /**
  * Notificaciones (reemplaza todas las preferencias).
  */
-notifications?: NotificationPrefs, };
+notifications?: NotificationPrefs, 
+/**
+ * Si el widget queda fijo en el escritorio.
+ */
+showOnDesktop?: boolean, };

@@ -97,10 +97,12 @@ pub fn run() {
                 return;
             }
             let result = match event {
-                // El widget no se cierra (Alt+F4): tiene que quedar a la vista. Solo se sale
-                // con "Salir" en la bandeja.
+                // Alt+F4 oculta el widget en vez de cerrarlo (igual que desmarcar
+                // "Mostrar widget" en la bandeja). Solo se sale con "Salir".
                 WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
+                    let _ = window.hide();
+                    tray::set_show_check(window.app_handle(), false);
                     Ok(())
                 }
                 // Al recibir el foco (clic en el widget) sube aunque esté en modo Fondo.
@@ -108,7 +110,14 @@ pub fn run() {
                     window::raise_while_focused(window, saved_layer(window))
                 }
                 // Al perder el foco vuelve a su capa (y se reafirma, tauri#9597).
-                WindowEvent::Focused(false) => window::apply_layer(window, saved_layer(window)),
+                // Si está oculto no hace falta (y evita mostrarlo por accidente).
+                WindowEvent::Focused(false) => {
+                    if window.is_visible().unwrap_or(true) {
+                        window::apply_layer(window, saved_layer(window))
+                    } else {
+                        Ok(())
+                    }
+                }
                 // Arrastre del usuario (o ubicación de la app): se guarda al terminar.
                 WindowEvent::Moved(_) => {
                     if let Some(saver) = window.try_state::<PositionSaver>() {

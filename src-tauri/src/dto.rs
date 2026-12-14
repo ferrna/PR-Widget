@@ -141,6 +141,8 @@ pub struct SettingsView {
     pub notifications: NotificationPrefs,
     /// Consultas por hora estimadas con estos repos e intervalo.
     pub quota: QuotaEstimate,
+    /// Si el widget queda fijo en el escritorio (visible sobre Win+D).
+    pub show_on_desktop: bool,
 }
 
 impl SettingsView {
@@ -159,6 +161,7 @@ impl SettingsView {
                 settings.watched_repos.len(),
                 settings.poll_interval_minutes,
             ),
+            show_on_desktop: settings.show_on_desktop,
         }
     }
 }
@@ -178,6 +181,9 @@ pub struct SettingsPatch {
     /// Notificaciones (reemplaza todas las preferencias).
     #[ts(optional)]
     pub notifications: Option<NotificationPrefs>,
+    /// Si el widget queda fijo en el escritorio.
+    #[ts(optional)]
+    pub show_on_desktop: Option<bool>,
 }
 
 impl SettingsPatch {
@@ -191,6 +197,9 @@ impl SettingsPatch {
         }
         if let Some(notifications) = self.notifications {
             settings.notifications = notifications;
+        }
+        if let Some(show_on_desktop) = self.show_on_desktop {
+            settings.show_on_desktop = show_on_desktop;
         }
     }
 }

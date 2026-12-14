@@ -35,4 +35,8 @@ notifications: NotificationPrefs,
 /**
  * Consultas por hora estimadas con estos repos e intervalo.
  */
-quota: QuotaEstimate, };
+quota: QuotaEstimate, 
+/**
+ * Si el widget queda fijo en el escritorio (visible sobre Win+D).
+ */
+showOnDesktop: boolean, };
